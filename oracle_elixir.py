@@ -26,6 +26,7 @@ KEEP_COLUMNS = [
     "kills", "deaths", "assists", "damagetochampions", "dpm", "damageshare",
     "golddiffat15", "totalgold", "cspm", "gamelength",
     "ban1", "ban2", "ban3", "ban4", "ban5",
+    "pick1", "pick2", "pick3", "pick4", "pick5",
 ]
 
 
@@ -57,20 +58,6 @@ def load_data(csv_path: str) -> tuple[pd.DataFrame, pd.DataFrame]:
     bans = bans[bans["champion"] != ""]
 
     return player_rows, bans
-
-    df = pd.read_csv(csv_path, low_memory=False)
-
-    missing = [c for c in KEEP_COLUMNS if c not in df.columns]
-    if missing:
-        raise ValueError(
-            f"CSV is missing expected columns {missing} -- Oracle's Elixir "
-            "occasionally renames columns between seasons, check the header."
-        )
-
-    player_rows = df[df["position"].isin(PLAYER_POSITIONS)][KEEP_COLUMNS].copy()
-    player_rows["date"] = pd.to_datetime(player_rows["date"])
-    player_rows["result"] = player_rows["result"].astype(int)  # 1 = win, 0 = loss
-    return player_rows
 
 
 def champion_pro_summary(player_rows: pd.DataFrame, bans: pd.DataFrame) -> pd.DataFrame:
@@ -119,37 +106,19 @@ def champion_pro_summary(player_rows: pd.DataFrame, bans: pd.DataFrame) -> pd.Da
     merged["winrate"] = merged.apply(lambda r: r["wins"] / r["games_played"] if r["games_played"] > 0 else 0.0, axis=1)
     merged["kda"] = (merged["kills"] + merged["assists"]) / merged["deaths"].clip(lower=1)
 
+    # 5. Small-sample shrinkage: blend raw winrate toward the role/patch
+    #    baseline (0.5) with a prior weight so 3-game samples don't produce
+    #    confident nonsense. Prior of 20 games = moderate smoothing.
+    PRIOR_GAMES = 20
+    merged["adj_winrate"] = (
+        (merged["wins"] + PRIOR_GAMES * 0.5) / (merged["games_played"] + PRIOR_GAMES)
+    ).round(4)
+
     merged["avg_dpm"] = merged["avg_dpm"].round(1)
     merged["avg_gd15"] = merged["avg_gd15"].round(1)
     merged["kda"] = merged["kda"].round(2)
 
     return merged.sort_values(["patch", "presence"], ascending=[True, False])
-
-    """
-    Pick rate and winrate per champion per patch. By default also splits by
-    league (LCK/LEC/LCS/...) since meta differs a lot region to region --
-    lumping them together hides that. Pass by_league=False for an
-    all-leagues-combined view (adds a league='ALL' row per champion/patch).
-    """
-    group_cols = ["patch", "champion"] + (["league"] if by_league else [])
-    denom_cols = ["patch"] + (["league"] if by_league else [])
-
-    games_per_group = player_rows.groupby(denom_cols)["gameid"].nunique()
-
-    picks = (
-        player_rows.groupby(group_cols)
-        .agg(games_played=("gameid", "nunique"), wins=("result", "sum"))
-        .reset_index()
-    )
-    picks["winrate"] = picks["wins"] / picks["games_played"]
-    picks["pick_rate"] = picks.apply(
-        lambda r: r["games_played"] / games_per_group[tuple(r[c] for c in denom_cols)]
-        if len(denom_cols) > 1 else r["games_played"] / games_per_group[r[denom_cols[0]]],
-        axis=1,
-    )
-    if not by_league:
-        picks["league"] = "ALL"
-    return picks.sort_values(["patch", "games_played"], ascending=[True, False])
 
 
 if __name__ == "__main__":

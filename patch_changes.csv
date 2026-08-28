@@ -1,0 +1,300 @@
+patch,champion,line_raw,line_clean,category
+26.16,Akshan,Stats,Stats,change
+26.16,Akshan,Base magic resistance increased to 33 from 30.,Base magic resistance increased to 33 from 30.,buff
+26.16,Akshan,Magic resistance growth reduced to {{fd|1.1}} from {{fd|1.3}}.,Magic resistance growth reduced to 1.1 from 1.3.,nerf
+26.16,Ambessa,General,General,change
+26.16,Ambessa,{{sbc|Bug Fix:}} Fixed a bug where her omnivamp would apply on turrets when driving {{ui|Rift Herald}} into them.,Bug Fix: Fixed a bug where her omnivamp would apply on turrets when driving Rift Herald into them.,bugfix
+26.16,Aphelios,Stats,Stats,change
+26.16,Aphelios,Base magic resistance increased to 33 from 30.,Base magic resistance increased to 33 from 30.,buff
+26.16,Aphelios,Magic resistance growth reduced to {{fd|1.1}} from {{fd|1.3}}.,Magic resistance growth reduced to 1.1 from 1.3.,nerf
+26.16,Ashe,Stats,Stats,change
+26.16,Ashe,Base magic resistance increased to 33 from 30.,Base magic resistance increased to 33 from 30.,buff
+26.16,Ashe,Magic resistance growth reduced to {{fd|1.1}} from {{fd|1.3}}.,Magic resistance growth reduced to 1.1 from 1.3.,nerf
+26.16,Azir,{{ai|Conquering Sands|Azir}},Conquering Sands,change
+26.16,Azir,Base damage increased to {{ap|75 to 155}} from {{ap|60 to 140}}.,Base damage increased to 75 to 155 from 60 to 140.,buff
+26.16,Bel'Veth,Stats,Stats,change
+26.16,Bel'Veth,Health growth reduced to 105 from 110.,Health growth reduced to 105 from 110.,nerf
+26.16,Bel'Veth,{{ai|Endless Banquet|Bel'Veth}},Endless Banquet,change
+26.16,Bel'Veth,True Form increased attack speed changed to {{ap|6 to 20 3}}% from {{ap|5 to 25 3}}%.,True Form increased attack speed changed to 6 to 20 3% from 5 to 25 3%.,buff
+26.16,Bel'Veth,{{sbc|New Effect:}} Resource bar now turns purple when True Form can spawn Remora.,New Effect: Resource bar now turns purple when True Form can spawn Remora.,buff
+26.16,Bel'Veth,{{sbc|Bug Fix:}} Fixed a bug where the resource bar would incorrectly update if she hit 80 stacks while already in True Form.,Bug Fix: Fixed a bug where the resource bar would incorrectly update if she hit 80 stacks while already in True Form.,bugfix
+26.16,Caitlyn,Stats,Stats,change
+26.16,Caitlyn,Base magic resistance increased to 33 from 30.,Base magic resistance increased to 33 from 30.,buff
+26.16,Caitlyn,Magic resistance growth reduced to {{fd|1.1}} from {{fd|1.3}}.,Magic resistance growth reduced to 1.1 from 1.3.,nerf
+26.16,Camille,Stats,Stats,change
+26.16,Camille,Base mana increased to 375 from 339.,Base mana increased to 375 from 339.,buff
+26.16,Camille,{{ai|Adaptive Defenses|Camille}},Adaptive Defenses,change
+26.16,Camille,Shield strength changed to {{as|{{pp|10 to 25 for 4|key=%|1 to 19}} '''maximum''' health}} from {{as|20%|health}} at all levels.,Shield strength changed to from 20% at all levels.,change
+26.16,Camille,Cooldown changed to {{pp|14 to 8 for 3|1 to 13}} seconds from {{pp|18 to 6 for 4|1 to 19}}.,Cooldown changed to 14 to 8 for 3 seconds from 18 to 6 for 4.,change
+26.16,Camille,{{ai|Tactical Sweep|Camille}},Tactical Sweep,change
+26.16,Camille,Outer cone target's health ratio increased to {{as|{{ap|7 to 9}}% of target's '''maximum''' health}} from {{as|{{ap|6 to 8}}%|health}}.,Outer cone target's health ratio increased to from .,buff
+26.16,Camille,Cooldown reduced to {{ap|12 to 10}} seconds from {{ap|15 to 11}}.,Cooldown reduced to 12 to 10 seconds from 15 to 11.,nerf
+26.16,Corki,Stats,Stats,change
+26.16,Corki,Base magic resistance increased to 33 from 30.,Base magic resistance increased to 33 from 30.,buff
+26.16,Corki,Magic resistance growth reduced to {{fd|1.1}} from {{fd|1.3}}.,Magic resistance growth reduced to 1.1 from 1.3.,nerf
+26.16,Draven,Stats,Stats,change
+26.16,Draven,Base magic resistance increased to 33 from 30.,Base magic resistance increased to 33 from 30.,buff
+26.16,Draven,Magic resistance growth reduced to {{fd|1.1}} from {{fd|1.3}}.,Magic resistance growth reduced to 1.1 from 1.3.,nerf
+26.16,Ezreal,Stats,Stats,change
+26.16,Ezreal,Base magic resistance increased to 33 from 30.,Base magic resistance increased to 33 from 30.,buff
+26.16,Ezreal,Magic resistance growth reduced to {{fd|1.1}} from {{fd|1.3}}.,Magic resistance growth reduced to 1.1 from 1.3.,nerf
+26.16,Graves,Stats,Stats,change
+26.16,Graves,Base magic resistance increased to 33 from 30.,Base magic resistance increased to 33 from 30.,buff
+26.16,Graves,Magic resistance growth reduced to {{fd|1.1}} from {{fd|1.3}}.,Magic resistance growth reduced to 1.1 from 1.3.,nerf
+26.16,Gwen,{{ai|A Thousand Cuts|Gwen}},A Thousand Cuts,change
+26.16,Gwen,Post-mitigation damage healing against champions increased to 67% from 50%.,Post-mitigation damage healing against champions increased to 67% from 50%.,buff
+26.16,Gwen,Maximum base healing against champions increased to {{pp|12 to 40}} from {{pp|10 to 25}}.,Maximum base healing against champions increased to 12 to 40 from 10 to 25.,buff
+26.16,Gwen,Maximum AP ratio healing against champions {{as|7% AP}} from {{as|{{fd|6.5}}% AP}}.,Maximum AP ratio healing against champions 7% AP from .,change
+26.16,Jhin,Stats,Stats,change
+26.16,Jhin,Base magic resistance increased to 33 from 30.,Base magic resistance increased to 33 from 30.,buff
+26.16,Jhin,Magic resistance growth reduced to {{fd|1.1}} from {{fd|1.3}}.,Magic resistance growth reduced to 1.1 from 1.3.,nerf
+26.16,Jinx,Stats,Stats,change
+26.16,Jinx,Base magic resistance increased to 33 from 30.,Base magic resistance increased to 33 from 30.,buff
+26.16,Jinx,Magic resistance growth reduced to {{fd|1.1}} from {{fd|1.3}}.,Magic resistance growth reduced to 1.1 from 1.3.,nerf
+26.16,Kai'Sa,Stats,Stats,change
+26.16,Kai'Sa,Base magic resistance increased to 33 from 30.,Base magic resistance increased to 33 from 30.,buff
+26.16,Kai'Sa,Magic resistance growth reduced to {{fd|1.1}} from {{fd|1.3}}.,Magic resistance growth reduced to 1.1 from 1.3.,nerf
+26.16,Kalista,Stats,Stats,change
+26.16,Kalista,Base magic resistance increased to 33 from 30.,Base magic resistance increased to 33 from 30.,buff
+26.16,Kalista,Magic resistance growth reduced to {{fd|1.1}} from {{fd|1.3}}.,Magic resistance growth reduced to 1.1 from 1.3.,nerf
+26.16,Kennen,{{ai|Slicing Maelstrom|Kennen}},Slicing Maelstrom,change
+26.16,Kennen,Bonus resistance increased to {{ap|25 to 75 3}} from {{ap|20 to 60 3}}.,Bonus resistance increased to 25 to 75 3 from 20 to 60 3.,buff
+26.16,Kennen,Base damage per bolt increased to {{ap|40 to 120 3}} from {{ap|40 to 110 3}}.,Base damage per bolt increased to 40 to 120 3 from 40 to 110 3.,buff
+26.16,Kennen,AP ratio per bolt increased to {{as|25% AP}} from {{as|{{fd|22.5}}% AP}}.,AP ratio per bolt increased to 25% AP from .,buff
+26.16,Kindred,Stats,Stats,change
+26.16,Kindred,Base magic resistance increased to 33 from 30.,Base magic resistance increased to 33 from 30.,buff
+26.16,Kindred,Magic resistance growth reduced to {{fd|1.1}} from {{fd|1.3}}.,Magic resistance growth reduced to 1.1 from 1.3.,nerf
+26.16,Kog'Maw,Stats,Stats,change
+26.16,Kog'Maw,Base magic resistance increased to 33 from 30.,Base magic resistance increased to 33 from 30.,buff
+26.16,Kog'Maw,Magic resistance growth reduced to {{fd|1.1}} from {{fd|1.3}}.,Magic resistance growth reduced to 1.1 from 1.3.,nerf
+26.16,Locke,{{ai|Purgatory|Locke}},Purgatory,change
+26.16,Locke,{{sbc|Bug Fix:}} Fixed a bug where picking up his artifact would refund based on its current cooldown instead of the total cooldown.,Bug Fix: Fixed a bug where picking up his artifact would refund based on its current cooldown instead of the total cooldown.,bugfix
+26.16,Locke,{{sbc|Bug Fix:}} Fixed a bug where the execution would be considered a spell cast.,Bug Fix: Fixed a bug where the execution would be considered a spell cast.,bugfix
+26.16,Lucian,Stats,Stats,change
+26.16,Lucian,Base magic resistance increased to 33 from 30.,Base magic resistance increased to 33 from 30.,buff
+26.16,Lucian,Magic resistance growth reduced to {{fd|1.1}} from {{fd|1.3}}.,Magic resistance growth reduced to 1.1 from 1.3.,nerf
+26.16,Miss Fortune,Stats,Stats,change
+26.16,Miss Fortune,Base magic resistance increased to 33 from 30.,Base magic resistance increased to 33 from 30.,buff
+26.16,Miss Fortune,Magic resistance growth reduced to {{fd|1.1}} from {{fd|1.3}}.,Magic resistance growth reduced to 1.1 from 1.3.,nerf
+26.16,Mordekaiser,General,General,change
+26.16,Mordekaiser,{{sbc|Undocumented / Bug Fix:}} Fixed an issue that caused the Ctrl-3's Loop SFX to play intermittently while using all skins except for the {{csl|Mordekaiser|Pentakill}} and {{csl|Mordekaiser|Sahn-Uzal}} skins.,Undocumented / Bug Fix: Fixed an issue that caused the Ctrl-3's Loop SFX to play intermittently while using all skins except for the and skins.,bugfix
+26.16,Mordekaiser,{{ai|Death's Grasp|Mordekaiser}},Death's Grasp,change
+26.16,Mordekaiser,{{sbc|Undocumented / Bug Fix:}} Tooltip now mentions the {{sti|mpen|{{as|magic penetration}}}} granted.,Undocumented / Bug Fix: Tooltip now mentions the granted.,bugfix
+26.16,Mordekaiser,{{ai|Realm of Death|Mordekaiser}},Realm of Death,change
+26.16,Mordekaiser,"{{sbc|Removed:}} No longer has the <code>Trait_ImmobilizingCCSpell</code> tag. <!-- Official patch notes incorrectly mention this change as if the spell itself was granting Ability Haste, when in reality it's referring to the tag being required to qualify for Imperial Mandate's passive haste -->","Removed: No longer has the <code>Trait_ImmobilizingCCSpell</code> tag. <!-- Official patch notes incorrectly mention this change as if the spell itself was granting Ability Haste, when in reality it's referring to the tag being required to qualify for Imperial Mandate's passive haste -->",nerf
+26.16,Mordekaiser,{{note|1}} This means it no longer benefits from {{iis|Imperial Mandate}} {{sbc|Control}}.,This means it no longer benefits from Control.,nerf
+26.16,Nasus,{{ai|Siphoning Strike|Nasus}},Siphoning Strike,change
+26.16,Nasus,Per-kill stacks increased to {{as|4|Siphoning Strike}} from {{as|3|Siphoning Strike}}.,Per-kill stacks increased to 4 from 3.,buff
+26.16,Nasus,Per-large-kill stacks reduced to {{as|10|Siphoning Strike}} from {{as|12|Siphoning Strike}}.,Per-large-kill stacks reduced to 10 from 12.,nerf
+26.16,Poppy,Stats,Stats,change
+26.16,Poppy,Base attack damage reduced to 56 from 60.,Base attack damage reduced to 56 from 60.,nerf
+26.16,Poppy,Base mana increased to 300 from 280.,Base mana increased to 300 from 280.,buff
+26.16,Poppy,Mana growth increased to 45 from 40.,Mana growth increased to 45 from 40.,buff
+26.16,Poppy,Base health regeneration increased to 9 from 8.,Base health regeneration increased to 9 from 8.,buff
+26.16,Poppy,{{ai|Hammer Shock|Poppy}},Hammer Shock,change
+26.16,Poppy,Bonus AD ratio reduced to {{as|75% '''bonus''' AD}} from {{as|100%|AD}}.,Bonus AD ratio reduced to 75% bonus AD from 100%.,nerf
+26.16,Poppy,Target's health ratio reduced to {{as|{{ap|7 to 9}}% of target's '''maximum''' health}} from {{as|9%|health}} at all ranks.,Target's health ratio reduced to from 9% at all ranks.,nerf
+26.16,Poppy,Base slow reduced to {{ap|20 to 32}}% from {{ap|20 to 40}}%.,Base slow reduced to 20 to 32% from 20 to 40%.,nerf
+26.16,Poppy,{{sbc|New Effect:}} Slow strength now scales with {{as|{{fd|0.8}}% per 100 '''bonus''' health}}.,New Effect: Slow strength now scales with .,buff
+26.16,Poppy,{{ai|Steadfast Presence|Poppy}},Steadfast Presence,change
+26.16,Poppy,Passive resistances increased to 16% from 12%.,Passive resistances increased to 16% from 12%.,buff
+26.16,Quinn,Stats,Stats,change
+26.16,Quinn,Base magic resistance increased to 33 from 30.,Base magic resistance increased to 33 from 30.,buff
+26.16,Quinn,Magic resistance growth reduced to {{fd|1.1}} from {{fd|1.3}}.,Magic resistance growth reduced to 1.1 from 1.3.,nerf
+26.16,Samira,Stats,Stats,change
+26.16,Samira,Base magic resistance increased to 33 from 30.,Base magic resistance increased to 33 from 30.,buff
+26.16,Samira,Magic resistance growth reduced to {{fd|1.1}} from {{fd|1.3}}.,Magic resistance growth reduced to 1.1 from 1.3.,nerf
+26.16,Senna,Stats,Stats,change
+26.16,Senna,Base magic resistance increased to 33 from 30.,Base magic resistance increased to 33 from 30.,buff
+26.16,Senna,Magic resistance growth reduced to {{fd|1.1}} from {{fd|1.3}}.,Magic resistance growth reduced to 1.1 from 1.3.,nerf
+26.16,Sivir,Stats,Stats,change
+26.16,Sivir,Base magic resistance increased to 33 from 30.,Base magic resistance increased to 33 from 30.,buff
+26.16,Sivir,Magic resistance growth reduced to {{fd|1.1}} from {{fd|1.3}}.,Magic resistance growth reduced to 1.1 from 1.3.,nerf
+26.16,Smolder,Stats,Stats,change
+26.16,Smolder,Base magic resistance increased to 33 from 30.,Base magic resistance increased to 33 from 30.,buff
+26.16,Smolder,Magic resistance growth reduced to {{fd|1.1}} from {{fd|1.3}}.,Magic resistance growth reduced to 1.1 from 1.3.,nerf
+26.16,Tristana,Stats,Stats,change
+26.16,Tristana,Base magic resistance increased to 33 from 28.,Base magic resistance increased to 33 from 28.,buff
+26.16,Tristana,Magic resistance growth reduced to {{fd|1.1}} from {{fd|1.3}}.,Magic resistance growth reduced to 1.1 from 1.3.,nerf
+26.16,Twitch,Stats,Stats,change
+26.16,Twitch,Base magic resistance increased to 33 from 30.,Base magic resistance increased to 33 from 30.,buff
+26.16,Twitch,Magic resistance growth reduced to {{fd|1.1}} from {{fd|1.3}}.,Magic resistance growth reduced to 1.1 from 1.3.,nerf
+26.16,Varus,Stats,Stats,change
+26.16,Varus,Base magic resistance increased to 33 from 30.,Base magic resistance increased to 33 from 30.,buff
+26.16,Varus,Magic resistance growth reduced to {{fd|1.1}} from {{fd|1.3}}.,Magic resistance growth reduced to 1.1 from 1.3.,nerf
+26.16,Vayne,Stats,Stats,change
+26.16,Vayne,Base magic resistance increased to 33 from 30.,Base magic resistance increased to 33 from 30.,buff
+26.16,Vayne,Magic resistance growth reduced to {{fd|1.1}} from {{fd|1.3}}.,Magic resistance growth reduced to 1.1 from 1.3.,nerf
+26.16,Viego,{{ai|Sovereign's Domination|Viego}},Sovereign's Domination,change
+26.16,Viego,{{sbc|Bug Fix:}} Fixed a bug where with the Bot lane Role Quest he would be able to steal his possessed target's boots.,Bug Fix: Fixed a bug where with the Bot lane Role Quest he would be able to steal his possessed target's boots.,bugfix
+26.16,Viktor,{{ai|Arcane Storm|Viktor}},Arcane Storm,change
+26.16,Viktor,{{sbc|Bug Fix:}} Fixed a bug where the lightning VFX would stretch across the screen in certain situations.,Bug Fix: Fixed a bug where the lightning VFX would stretch across the screen in certain situations.,bugfix
+26.16,Xayah,Stats,Stats,change
+26.16,Xayah,Base magic resistance increased to 33 from 30.,Base magic resistance increased to 33 from 30.,buff
+26.16,Xayah,Magic resistance growth reduced to {{fd|1.1}} from {{fd|1.3}}.,Magic resistance growth reduced to 1.1 from 1.3.,nerf
+26.16,Yunara,Stats,Stats,change
+26.16,Yunara,Base magic resistance increased to 33 from 30.,Base magic resistance increased to 33 from 30.,buff
+26.16,Yunara,Magic resistance growth reduced to {{fd|1.1}} from {{fd|1.3}}.,Magic resistance growth reduced to 1.1 from 1.3.,nerf
+26.16,Zeri,Stats,Stats,change
+26.16,Zeri,Base magic resistance increased to 33 from 30.,Base magic resistance increased to 33 from 30.,buff
+26.16,Zeri,Magic resistance growth reduced to {{fd|1.1}} from {{fd|1.3}}.,Magic resistance growth reduced to 1.1 from 1.3.,nerf
+26.15,Alistar,Stats,Stats,change
+26.15,Alistar,Base movement speed increased to 335 from 330.,Base movement speed increased to 335 from 330.,buff
+26.15,Bel'Veth,General,General,change
+26.15,Bel'Veth,Total attack animation adjusted to feel better at lower attack speeds.,Total attack animation adjusted to feel better at lower attack speeds.,change
+26.15,Bel'Veth,Model size reduced to 95% from 100%.,Model size reduced to 95% from 100%.,nerf
+26.15,Bel'Veth,Stats,Stats,change
+26.15,Bel'Veth,Base attack speed reduced to {{fd|0.67}} from {{fd|0.85}}.,Base attack speed reduced to 0.67 from 0.85.,nerf
+26.15,Bel'Veth,Attack speed ratio reduced to {{fd|0.67}} from {{fd|0.85}}.,Attack speed ratio reduced to 0.67 from 0.85.,nerf
+26.15,Bel'Veth,Base attack damage reduced to 55 from 60.,Base attack damage reduced to 55 from 60.,nerf
+26.15,Bel'Veth,Basic attack damage modifier increased to 100% from 75%.,Basic attack damage modifier increased to 100% from 75%.,buff
+26.15,Bel'Veth,Attack cast time reduced to {{fd|0.22}} from {{fd|0.25}}.,Attack cast time reduced to 0.22 from 0.25.,nerf
+26.15,Bel'Veth,Base armor reduced to 28 from 32.,Base armor reduced to 28 from 32.,nerf
+26.15,Bel'Veth,Armor growth increased to 5 from {{fd|4.7}}.,Armor growth increased to 5 from 4.7.,buff
+26.15,Bel'Veth,Base health reduced to 580 from 610.,Base health reduced to 580 from 610.,nerf
+26.15,Bel'Veth,Health growth increased to 110 from 105.,Health growth increased to 110 from 105.,buff
+26.15,Bel'Veth,{{ai|Death in Lavender|Bel'Veth}},Death in Lavender,change
+26.15,Bel'Veth,Bonus attack speed after cast:,Bonus attack speed after cast:,change
+26.15,Bel'Veth,"{{sbc|New:}} '''Bel'Veth's''' {{tip|ability}} casts grant her {{tip|ghosting}} and {{as|20% '''bonus''' attack speed}} for 3 seconds, refreshing on subsequent casts.","New: Bel'Veth's casts grant her and 20% bonus attack speed for 3 seconds, refreshing on subsequent casts.",buff
+26.15,Bel'Veth,"{{sbc|Old:}} '''Bel'Veth's''' {{tip|ability}} casts each generate 2 {{tip|stacks}} of ''Death in Lavender'', lasting for 5 seconds, refreshing on basic attacks and subsequent casts, and stacking up to 6 times. While '''Bel'Veth''' has stacks, she becomes {{tip|ghosted}} and gains {{sti|{{as|{{pp|20+(20/17)*(x-1)*(0.7025+0.0175*(x-1))|key=%}} '''bonus''' attack speed}}}}. Her {{tip|basic attacks}} each consume 1 stack.","Old: Bel'Veth's casts each generate 2 of Death in Lavender, lasting for 5 seconds, refreshing on basic attacks and subsequent casts, and stacking up to 6 times. While Bel'Veth has stacks, she becomes and gains }}. Her each consume 1 stack.",change
+26.15,Bel'Veth,Lavender bonus attack speed per stack changed to {{pp|0.1; then +0.05*x for 4; then +0.1*x for 5; then +0.15*x|1 to 18|key=%}} from {{pp|0.28 to 1.1|key=%}}.,Lavender bonus attack speed per stack changed to 0.1; then +0.05*x for 4; then +0.1*x for 5; then +0.15*x from 0.28 to 1.1.,change
+26.15,Bel'Veth,{{ai|Void Surge|Bel'Veth}},Void Surge,change
+26.15,Bel'Veth,Base dash speed changed to 850 at all ranks from {{ap|800 to 1000}}.,Base dash speed changed to 850 at all ranks from 800 to 1000.,change
+26.15,Bel'Veth,Cooldown increased to {{ap|4 to 1}} seconds from 1 at all ranks.,Cooldown increased to 4 to 1 seconds from 1 at all ranks.,buff
+26.15,Bel'Veth,Monster bonus damage changed to 70 at all ranks from {{ap|55 to 95}}.,Monster bonus damage changed to 70 at all ranks from 55 to 95.,change
+26.15,Bel'Veth,{{sbc|Removed:}} Damage is no longer modified to {{ap|60 to 100}}% against minions.,Removed: Damage is no longer modified to 60 to 100% against minions.,nerf
+26.15,Bel'Veth,{{sbc|Undocumented / Removed}} On-hit damage is no longer reduced to 75% effectiveness.,Undocumented / Removed On-hit damage is no longer reduced to 75% effectiveness.,nerf
+26.15,Bel'Veth,Base damage increased to {{ap|12 to 20}} from {{ap|0 to 20}}.,Base damage increased to 12 to 20 from 0 to 20.,buff
+26.15,Bel'Veth,AD ratio increased to {{as|105% AD}} from {{as|100% AD}}.,AD ratio increased to 105% AD from 100% AD.,buff
+26.15,Bel'Veth,Attack speed to ability haste conversion reduced to {{fd|0.2}} from {{fd|0.25}}.,Attack speed to ability haste conversion reduced to 0.2 from 0.25.,nerf
+26.15,Bel'Veth,{{ai|Above and Below|Bel'Veth}},Above and Below,change
+26.15,Bel'Veth,Base damage increased to {{ap|80 to 320}} from {{ap|70 to 230}}.,Base damage increased to 80 to 320 from 70 to 230.,buff
+26.15,Bel'Veth,AP ratio increased to {{as|150% AP}} from {{as|125% AP}}.,AP ratio increased to 150% AP from 125% AP.,buff
+26.15,Bel'Veth,{{sbc|Removed:}} Damage no longer scales with {{as|100% '''bonus''' AD}}.,Removed: Damage no longer scales with 100% bonus AD.,nerf
+26.15,Bel'Veth,Slow strength reduced to 30% from 50%.,Slow strength reduced to 30% from 50%.,nerf
+26.15,Bel'Veth,Slow duration changed to 2 seconds at all ranks from {{ap|1.25 to 2.25}}.,Slow duration changed to 2 seconds at all ranks from 1.25 to 2.25.,change
+26.15,Bel'Veth,Knock up duration changed to {{ap|0.6 to 1}} seconds from {{fd|0.75}} at all ranks.,Knock up duration changed to 0.6 to 1 seconds from 0.75 at all ranks.,change
+26.15,Bel'Veth,{{ai|Royal Maelstrom|Bel'Veth}},Royal Maelstrom,change
+26.15,Bel'Veth,Damage reduction changed to {{ap|20 to 60}}% from {{ap|35 to 55}}%.,Damage reduction changed to 20 to 60% from 35 to 55%.,change
+26.15,Bel'Veth,Base life steal increased to {{ap|20 to 40}}% from 20% at all ranks.,Base life steal increased to 20 to 40% from 20% at all ranks.,buff
+26.15,Bel'Veth,{{sbc|Removed:}} Gained life steal no longer scales with {{tt|100% life steal|Does not apply to the life steal gained from Royal Maelstrom}}.,Removed: Gained life steal no longer scales with .,nerf
+26.15,Bel'Veth,Base damage per strike increased to {{ap|10 to 18}} from {{ap|6 to 10}}.,Base damage per strike increased to 10 to 18 from 6 to 10.,buff
+26.15,Bel'Veth,AD ratio increased to {{as|12% AD}} from {{as|8% AD}}.,AD ratio increased to 12% AD from 8% AD.,buff
+26.15,Bel'Veth,Missing health modifier reduced to {{pp|key=%|key1=%|type=target's '''missing''' health|0 to 100 for 11|0 to 100|formula=1% per 1% of target's '''missing''' health|color=health}} from {{pp|key=%|key1=%|type=target's '''missing''' health|0 to 300 for 11|0 to 100|formula=3% per 1% of target's '''missing''' health|color=health}}.,Missing health modifier reduced to key=% from key=%.,nerf
+26.15,Bel'Veth,On-hit effect modifier changed to {{pp|key=%|key1=%|type=target's '''missing''' health|12 to 24 for 11|0 to 100|formula=0.12% per 1% of target's '''missing''' health|color=health}} from {{pp|key=%|key1=%|type=target's '''missing''' health|8 to 32 for 11|0 to 100|formula=0.24% per 1% of target's '''missing''' health|color=health}}.,On-hit effect modifier changed to key=% from key=%.,change
+26.15,Bel'Veth,Bonus attack speed ratio needed for 1 strike changed to 40% from {{fd|33.{{Recurring|3}}}}%.,Bonus attack speed ratio needed for 1 strike changed to 40% from 33.%.,change
+26.15,Bel'Veth,Cooldown changed to {{ap|24 to 12}} seconds from {{ap|20 to 16}}.,Cooldown changed to 24 to 12 seconds from 20 to 16.,change
+26.15,Bel'Veth,Monster damage increased to 200% from 150%.,Monster damage increased to 200% from 150%.,buff
+26.15,Bel'Veth,{{ai|Endless Banquet|Bel'Veth}},Endless Banquet,change
+26.15,Bel'Veth,Passive on-hit application is now on every attack instead of every other attack.,Passive on-hit application is now on every attack instead of every other attack.,change
+26.15,Bel'Veth,Passive base damage reduced to {{ap|2 to 6 3}} from {{ap|6 to 14 3}}.,Passive base damage reduced to 2 to 6 3 from 6 to 14 3.,nerf
+26.15,Bel'Veth,Passive bonus AD ratio reduced to {{as|3% '''bonus''' AD}} from {{as|12%|AD}}.,Passive bonus AD ratio reduced to 3% bonus AD from 12%.,nerf
+26.15,Bel'Veth,{{sbc|Removed:}} The mark and stacks no longer expire upon attacking a new target.,Removed: The mark and stacks no longer expire upon attacking a new target.,nerf
+26.15,Bel'Veth,Maximum epic monster stacks reduced to 8 from 10.,Maximum epic monster stacks reduced to 8 from 10.,nerf
+26.15,Bel'Veth,{{sbc|Removed:}} {{ai|Void Surge|Bel'Veth}} and {{ai|Royal Maelstrom|Bel'Veth}} no longer require '''Bel'Veth''' to have attacked the target first for passive application.,Removed: Void Surge and Royal Maelstrom no longer require Bel'Veth to have attacked the target first for passive application.,nerf
+26.15,Bel'Veth,Active damage AP ratio increased to {{as|150% AP}} from {{as|100% AP}}.,Active damage AP ratio increased to 150% AP from 100% AP.,buff
+26.15,Bel'Veth,Active damage health ratio reduced to {{as|20% of target's '''missing''' health}} from {{as|25%|health}}.,Active damage health ratio reduced to 20% of target's missing health from 25%.,nerf
+26.15,Bel'Veth,True Form bonus health increased to {{ap|100 to 400 3}} from {{ap|100 to 200 3}}.,True Form bonus health increased to 100 to 400 3 from 100 to 200 3.,buff
+26.15,Bel'Veth,True Form health bonus AD ratio increased to {{as|150% '''bonus''' AD}} from {{as|120%|AD}}.,True Form health bonus AD ratio increased to 150% bonus AD from 120%.,buff
+26.15,Bel'Veth,True Form health AP ratio increased to {{as|150% AP}} from {{as|90% AP}}.,True Form health AP ratio increased to 150% AP from 90% AP.,buff
+26.15,Bel'Veth,True Form bonus attack range changed to {{ap|25 to 125 3}} from 75 at all ranks.,True Form bonus attack range changed to 25 to 125 3 from 75 at all ranks.,change
+26.15,Bel'Veth,True Form increased total attack speed changed to {{ap|5 to 25 3}}% from {{ap|10 to 20 3}}%.,True Form increased total attack speed changed to 5 to 25 3% from 10 to 20 3%.,buff
+26.15,Bel'Veth,True Form size increased to {{ap|10 to 20 3}}% from 10% at all ranks.,True Form size increased to 10 to 20 3% from 10% at all ranks.,buff
+26.15,Bel'Veth,{{sbc|Removed:}} True Form no longer grants {{as|{{ap|10 to 80 3}} '''bonus''' movement speed}} while out-of-combat.,Removed: True Form no longer grants while out-of-combat.,nerf
+26.15,Bel'Veth,True Form duration:,True Form duration:,change
+26.15,Bel'Veth,{{sbc|New:}} Both forms lasts 45s / 90s / infinite at 0 / 40 / 80 stacks.,New: Both forms lasts 45s / 90s / infinite at 0 / 40 / 80 stacks.,buff
+26.15,Bel'Veth,"{{sbc|Old:}} True Form lasts 60 seconds, Enhanced Void Coral lasts 180 seconds.","Old: True Form lasts 60 seconds, Enhanced Void Coral lasts 180 seconds.",change
+26.15,Bel'Veth,Post-cast lockout duration reduced to {{fd|0.25}} seconds from {{fd|0.5}}.,Post-cast lockout duration reduced to 0.25 seconds from 0.5.,nerf
+26.15,Cassiopeia,{{ai|Petrifying Gaze|Cassiopeia}},Petrifying Gaze,change
+26.15,Cassiopeia,{{sbc|Bug Fix:}} Fixed a bug where the VFX didn't match the ability's hitbox.,Bug Fix: Fixed a bug where the VFX didn't match the ability's hitbox.,bugfix
+26.15,Diana,{{ai|Lunar Rush|Diana}},Lunar Rush,change
+26.15,Diana,{{sbc|Bug Fix:}} Fixed a bug where it may fail to dash over terrain.,Bug Fix: Fixed a bug where it may fail to dash over terrain.,bugfix
+26.15,Kai'Sa,{{ai|Second Skin|Kai'Sa}},Second Skin,change
+26.15,Kai'Sa,Caustic Wounds base damage increased to {{pp|4 to 30}} from {{pp|4 to 24}}.,Caustic Wounds base damage increased to 4 to 30 from 4 to 24.,buff
+26.15,Kai'Sa,Caustic Wounds base damage per Plasma stack before application increased to {{pp|1 to 8}} from {{pp|1 to 6}}.,Caustic Wounds base damage per Plasma stack before application increased to 1 to 8 from 1 to 6.,buff
+26.15,Locke,Stats,Stats,change
+26.15,Locke,Base health reduced to 620 from 655.,Base health reduced to 620 from 655.,nerf
+26.15,Locke,{{ai|Ritual Nails|Locke}},Ritual Nails,change
+26.15,Locke,Base damage reduced to {{ap|40 to 72}} from {{ap|50 to 82}}.,Base damage reduced to 40 to 72 from 50 to 82.,nerf
+26.15,Locke,{{ai|Soul Ignition|Locke}},Soul Ignition,change
+26.15,Locke,Bonus movement speed reduced to 40% at all ranks from {{ap|40 to 60}}%.,Bonus movement speed reduced to 40% at all ranks from 40 to 60%.,nerf
+26.15,Locke,Grey Health base value reduced to {{ap|40 to 120}} from {{ap|40 to 160}}.,Grey Health base value reduced to 40 to 120 from 40 to 160.,nerf
+26.15,Locke,Grey Health AP ratio reduced to {{as|100% AP}} from {{as|120% AP}}.,Grey Health AP ratio reduced to 100% AP from 120% AP.,nerf
+26.15,Locke,{{ai|Purgatory|Locke}},Purgatory,change
+26.15,Locke,{{sbc|Bug Fix:}} Fixed a bug where it was not recolored when the artifact was reflected by {{cai|Rebuttal|Mel}}.,Bug Fix: Fixed a bug where it was not recolored when the artifact was reflected by .,bugfix
+26.15,Maokai,{{ai|Bramble Smash|Maokai}},Bramble Smash,change
+26.15,Maokai,Bonus monster damage increased to {{ap|150 to 190}} from {{ap|140 to 180}}.,Bonus monster damage increased to 150 to 190 from 140 to 180.,buff
+26.15,Maokai,AP ratio increased to {{as|50% AP}} from {{as|40% AP}}.,AP ratio increased to 50% AP from 40% AP.,buff
+26.15,Mordekaiser,{{ai|Death's Grasp|Mordekaiser}},Death's Grasp,change
+26.15,Mordekaiser,Cooldown reduced to {{ap|16 to 8}} seconds from {{ap|18 to 10}}.,Cooldown reduced to 16 to 8 seconds from 18 to 10.,nerf
+26.15,Mordekaiser,{{ai|Realm of Death|Mordekaiser}},Realm of Death,change
+26.15,Mordekaiser,Stat steal reduced to 10% from 13%.,Stat steal reduced to 10% from 13%.,nerf
+26.15,Mordekaiser,{{sbc|Bug Fix:}} Inverted the order of operations for the {{as|'''maximum''' health}} reduction to prevent the ability from dealing up to double its intended damage to enemies whose current health exceeds their post-reduction maximum health.,Bug Fix: Inverted the order of operations for the maximum health reduction to prevent the ability from dealing up to double its intended damage to enemies whose current health exceeds their post-reduction maximum health.,bugfix
+26.15,Naafiri,{{ai|Hounds' Pursuit|Naafiri}},Hounds' Pursuit,change
+26.15,Naafiri,Base damage reduced to {{ap|125 to 275 3}} from {{ap|150 to 300 3}}.,Base damage reduced to 125 to 275 3 from 150 to 300 3.,nerf
+26.15,Naafiri,Bonus AD ratio reduced to {{as|100% '''bonus''' AD}} from {{as|120%|AD}}.,Bonus AD ratio reduced to 100% bonus AD from 120%.,nerf
+26.15,Neeko,{{ai|Shapesplitter|Neeko}},Shapesplitter,change
+26.15,Neeko,"{{sbc|New Effect:}} When disguising as a ''Voidborn'' {{ui|Rift Scuttler}}, '''Neeko''' now adopts the Rift Scuttler's ''Voidborn'' model instead of its base model.","New Effect: When disguising as a Voidborn Rift Scuttler, Neeko now adopts the Rift Scuttler's Voidborn model instead of its base model.",buff
+26.15,Neeko,"{{sbc|Bug Fix:}} When disguising as {{ci|Lulu}}, the spawned {{ai|Pix, Faerie Companion|Lulu|Pix}} now uses a skin based on '''Lulu's''' skin ID instead of '''Neeko's''' skin ID.","Bug Fix: When disguising as Lulu, the spawned Pix, Faerie Companion now uses a skin based on Lulu's skin ID instead of Neeko's skin ID.",bugfix
+26.15,Neeko,"{{sbc|New Effect:}} When disguising as {{ci|Nidalee}} in {{ai|Aspect of the Cougar|Nidalee|Cougar Form}} or {{ci|Elise}} in {{ai|Spider Form|Elise|Spider Form}}, '''Neeko''' now adopts their current models instead of their base models, and becomes {{tip|melee}} with {{tt|{{sti|125 range}}|the range they gain when they transform}}.","New Effect: When disguising as Nidalee in Aspect of the Cougar or Elise in Spider Form, Neeko now adopts their current models instead of their base models, and becomes with |the range they gain when they transform}}.",buff
+26.15,Neeko,{{sbc|Undocumented / Bug Fix:}} '''Neeko's''' movement speed is no longer reduced by 25 when disguising as {{ci|Elise}}.,Undocumented / Bug Fix: Neeko's movement speed is no longer reduced by 25 when disguising as Elise.,bugfix
+26.15,Neeko,{{sbc|Bug Fix:}} Fixed a bug that prevented her to disguise herself as {{csl|Sona|DJ}} Concussive and Ethereal Forms.,Bug Fix: Fixed a bug that prevented her to disguise herself as Concussive and Ethereal Forms.,bugfix
+26.15,Neeko,{{sbc|Bug Fix:}} Fixed a bug where if she was disguised as {{csl|Sona|DJ}} Kinetic form the hair was missing.,Bug Fix: Fixed a bug where if she was disguised as Kinetic form the hair was missing.,bugfix
+26.15,Neeko,"{{sbc|Bug Fix:}} When disguising as {{ci|Smolder}}, '''Neeko's''' horns will now reflect '''Smolder's''' current number of {{ai|Dragon Practice|Smolder}} stacks instead of being invisible.","Bug Fix: When disguising as Smolder, Neeko's horns will now reflect Smolder's current number of Dragon Practice stacks instead of being invisible.",bugfix
+26.15,Neeko,"{{sbc|Undocumented / Bug Fix:}} While disguised as {{ci|Bel'Veth}}, '''Neeko's''' attacks now deal the intended amount of damage instead of 0.","Undocumented / Bug Fix: While disguised as Bel'Veth, Neeko's attacks now deal the intended amount of damage instead of 0.",bugfix
+26.15,Neeko,{{sbc|Undocumented / Bug Fix:}} Disrupting '''Neeko's''' leap no longer enables her to store stats across units.,Undocumented / Bug Fix: Disrupting Neeko's leap no longer enables her to store stats across units.,bugfix
+26.15,Nilah,General,General,change
+26.15,Nilah,{{sbc|Bug Fix:}} Fixed a bug where her attacks immediately after {{ai|Formless Blade|Nilah}} or {{ai|Slipstream|Nilah}} may not trigger {{ri|Hail of Blades}}.,Bug Fix: Fixed a bug where her attacks immediately after Formless Blade or Slipstream may not trigger .,bugfix
+26.15,Riven,{{ai|Blade of the Exile|Riven}},Blade of the Exile,change
+26.15,Riven,Bonus attack damage ratio reduced to {{as|20% '''bonus''' AD}} from {{as|25%|AD}}.,Bonus attack damage ratio reduced to 20% bonus AD from 25%.,nerf
+26.15,Riven,{{ai|Wind Slash|Riven}},Wind Slash,change
+26.15,Riven,Bonus AD ratio reduced to {{as|55% '''bonus''' AD}} from {{as|60%|AD}}.,Bonus AD ratio reduced to 55% bonus AD from 60%.,nerf
+26.15,Sylas,{{ai|Chain Lash|Sylas}},Chain Lash,change
+26.15,Sylas,First lash base damage reduced to {{ap|40 to 120}} from {{ap|40 to 140}}.,First lash base damage reduced to 40 to 120 from 40 to 140.,nerf
+26.15,Sylas,First lash AP ratio reduced to {{as|40% AP}} from {{as|45% AP}}.,First lash AP ratio reduced to 40% AP from 45% AP.,nerf
+26.15,Volibear,{{ai|Thundering Smash|Volibear}},Thundering Smash,change
+26.15,Volibear,Cooldown reduced to {{ap|12 to 10}} seconds from {{ap|14 to 10}}.,Cooldown reduced to 12 to 10 seconds from 14 to 10.,nerf
+26.15,Zac,Stats,Stats,change
+26.15,Zac,Armor growth increased to {{fd|5.2}} from {{fd|4.7}}.,Armor growth increased to 5.2 from 4.7.,buff
+26.15,Zac,{{ai|Elastic Slingshot|Zac}},Elastic Slingshot,change
+26.15,Zac,Cooldown reduced to {{ap|21 to 9}} seconds from {{ap|22 to 10}}.,Cooldown reduced to 21 to 9 seconds from 22 to 10.,nerf
+26.14,Azir,{{ai|Arise!|Azir}},Arise!,change
+26.14,Azir,"{{sbc|Bug Fix:}} The following effects are no longer incorrectly affected by the on-attack damage penalty: {{ri|Hail of Blades}}, {{ri|Scorch}}, {{ii|Blackfire Torch}}, {{ii|Hextech Alternator}}, {{ii|Liandry's Torment}}, {{ii|Luden's Echo}}, {{ii|Scout's Slingshot}}.","Bug Fix: The following effects are no longer incorrectly affected by the on-attack damage penalty: , , , , , , .",bugfix
+26.14,Azir,{{sbc|Bug Fix:}} Soldier attacks no longer only grant 1 {{ri|Conqueror}} stack if the first champion hit was the primary target.,Bug Fix: Soldier attacks no longer only grant 1 stack if the first champion hit was the primary target.,bugfix
+26.14,Azir,{{sbc|Bug Fix:}} Soldier attacks once again apply stacks of {{ri|Press the Attack}} to the primary target.,Bug Fix: Soldier attacks once again apply stacks of to the primary target.,bugfix
+26.14,Azir,{{ai|Emperor's Divide|Azir}},Emperor's Divide,change
+26.14,Azir,{{sbc|Bug Fix:}} Now {{tip|airborne|knocks back}} jungle monsters.,Bug Fix: Now jungle monsters.,bugfix
+26.14,Caitlyn,{{ai|Headshot|Caitlyn}},Headshot,change
+26.14,Caitlyn,{{sbc|Bug Fix:}} Fixed a bug where it may fail to fire while in brush.,Bug Fix: Fixed a bug where it may fail to fire while in brush.,bugfix
+26.14,Corki,Stats,Stats,change
+26.14,Corki,Attack damage growth increased to {{fd|2.5}} from 2.,Attack damage growth increased to 2.5 from 2.,buff
+26.14,Corki,{{ai|Missile Barrage|Corki}},Missile Barrage,change
+26.14,Corki,On-hit cooldown reduction increased to {{pp|2 to 6 for 11|0 to 100|type=critical strike chance|color=critical chance|key1=%}} from {{pp|2 to 4 for 11|0 to 100|type=critical strike chance|showtype=false|color=critical chance|key1=%}}.,On-hit cooldown reduction increased to 2 to 6 for 11 from 2 to 4 for 11.,buff
+26.14,Garen,{{ai|Demacian Justice|Garen}},Demacian Justice,change
+26.14,Garen,Base damage reduced to {{ap|125 to 275 3}} from {{ap|150 to 350 3}}.,Base damage reduced to 125 to 275 3 from 150 to 350 3.,nerf
+26.14,Jayce,{{ai|Hextech Capacitor|Jayce}},Hextech Capacitor,change
+26.14,Jayce,Bonus movement speed reduced to 30 from 40.,Bonus movement speed reduced to 30 from 40.,nerf
+26.14,Jayce,{{ai|Transform Mercury Hammer|Jayce}},Transform Mercury Hammer,change
+26.14,Jayce,Base resistances reduced to {{pp|5 to 26 for 4|1 to 16}} from {{pp|5 to 35 for 4|1 to 16}}.,Base resistances reduced to 5 to 26 for 4 from 5 to 35 for 4.,nerf
+26.14,Locke,{{ai|Ritual Nails|Locke}},Ritual Nails,change
+26.14,Locke,Base nail damage reduced to {{ap|50 to 82}} from {{ap|50 to 90}}.,Base nail damage reduced to 50 to 82 from 50 to 90.,nerf
+26.14,Locke,Stack base bonus damage reduced to {{ap|18 to 50}} from {{ap|20 to 60}}.,Stack base bonus damage reduced to 18 to 50 from 20 to 60.,nerf
+26.14,Locke,Recast time reduced to 4 seconds from 5.,Recast time reduced to 4 seconds from 5.,nerf
+26.14,Locke,{{ai|Soul Ignition|Locke}},Soul Ignition,change
+26.14,Locke,Base Grey Health cap reduced to {{ap|40 to 160}} from {{ap|40 to 200}}.,Base Grey Health cap reduced to 40 to 160 from 40 to 200.,nerf
+26.14,Mordekaiser,{{ai|Death's Grasp|Mordekaiser}},Death's Grasp,change
+26.14,Mordekaiser,Base damage increased to {{ap|60 to 140}} from {{ap|60 to 120}}.,Base damage increased to 60 to 140 from 60 to 120.,buff
+26.14,Mordekaiser,AP ratio increased to {{as|45% AP}} from {{as|40% AP}}.,AP ratio increased to 45% AP from 40% AP.,buff
+26.14,Mordekaiser,{{ai|Realm of Death|Mordekaiser}},Realm of Death,change
+26.14,Mordekaiser,Stat steal increased to 13% from 10%.,Stat steal increased to 13% from 10%.,buff
+26.14,Nami,{{ai|Tidecaller's Blessing|Nami}},Tidecaller's Blessing,change
+26.14,Nami,Bonus damage per hit increased to {{ap|20 to 80}} from {{ap|20 to 60}}.,Bonus damage per hit increased to 20 to 80 from 20 to 60.,buff
+26.14,Senna,General,General,change
+26.14,Senna,Critical damage modifier reduced to 80% from 85%.,Critical damage modifier reduced to 80% from 85%.,nerf
+26.14,Senna,{{ai|Piercing Darkness|Senna}},Piercing Darkness,change
+26.14,Senna,Slow AP ratio reduced to {{as|7% per 100 AP}} from {{as|10% per 100 AP}}.,Slow AP ratio reduced to 7% per 100 AP from 10% per 100 AP.,nerf
+26.14,Senna,Healing AP ratio reduced to {{as|35% AP}} from {{as|50% AP}}.,Healing AP ratio reduced to 35% AP from 50% AP.,nerf
+26.14,Seraphine,{{ai|High Note|Seraphine}},High Note,change
+26.14,Seraphine,AP ratio reduced to {{as|40% AP}} from {{as|50% AP}}.,AP ratio reduced to 40% AP from 50% AP.,nerf
+26.14,Yunara,Stats,Stats,change
+26.14,Yunara,Attack damage growth increased to 3 from {{fd|2.5}}.,Attack damage growth increased to 3 from 2.5.,buff
