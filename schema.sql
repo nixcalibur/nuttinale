@@ -40,14 +40,22 @@ CREATE TABLE IF NOT EXISTS champion_winrates (
 CREATE TABLE IF NOT EXISTS pro_champion_stats (
     champion     TEXT NOT NULL,
     patch        TEXT NOT NULL,
-    league       TEXT,              -- LCK / LEC / LCS / all, depending on how you slice it
+    league       TEXT NOT NULL,     -- LCK / LPL / LEC / LCS / ...
     games_played INTEGER NOT NULL,
     wins         INTEGER NOT NULL,
+    bans         INTEGER NOT NULL DEFAULT 0,
+    total_games  INTEGER NOT NULL,
     winrate      NUMERIC(5,4) NOT NULL,
     pick_rate    NUMERIC(5,4),
+    ban_rate     NUMERIC(5,4),
+    presence     NUMERIC(5,4),
+    kda          NUMERIC(6,2),
+    avg_dpm      NUMERIC(8,1),
+    avg_gd15     NUMERIC(8,1),
     updated_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (champion, patch, league)
 );
 
 CREATE INDEX IF NOT EXISTS idx_champion_winrates_champion ON champion_winrates(champion);
 CREATE INDEX IF NOT EXISTS idx_pro_stats_champion ON pro_champion_stats(champion);
+CREATE INDEX IF NOT EXISTS idx_pro_stats_patch ON pro_champion_stats(patch);

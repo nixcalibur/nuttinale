@@ -5,12 +5,18 @@ Run with:
     streamlit run dashboard.py
 """
 import os
+from html import escape
 
 import pandas as pd
 import plotly.express as px
 import streamlit as st
 from sqlalchemy import create_engine, text
 from dotenv import load_dotenv
+from explanation import explain_priority
+
+from brief import generate_pro_play_brief, rates_by_patch, summarize
+from draft import first_pick_rates, next_open_slot, suggest_next
+from patches import canonical_patch, patch_sort_key
 
 load_dotenv()
 pd.set_option("styler.render.max_elements", 1_000_000)
@@ -66,12 +72,37 @@ st.markdown("""
     .hero p  { color: #8888aa; margin: 6px 0 0; font-size: 0.9rem; }
 
     /* ── brief cards ── */
+    .brief-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 12px;
+        align-items: stretch;
+    }
     .brief-card {
         background: #161622;
         border: 1px solid #2d2d4e;
         border-radius: 14px;
         padding: 18px 20px;
         height: 100%;
+        min-height: 200px;
+        display: flex;
+        flex-direction: column;
+        box-sizing: border-box;
+    }
+    .brief-card .chips { flex: 1; }
+    .brief-card .note {
+        color: #8888aa; font-size: 0.75rem; margin-top: auto; padding-top: 12px;
+    }
+    .brief-card {
+        background: #161622;
+        border: 1px solid #2d2d4e;
+        border-radius: 14px;
+        padding: 18px 20px;
+        height: 100%;
+        min-height: 180px;
+        display: flex;
+        flex-direction: column;
+        box-sizing: border-box;
     }
     .brief-card .head {
         display: flex; align-items: center; gap: 8px; margin-bottom: 12px;
@@ -84,16 +115,38 @@ st.markdown("""
         font-weight: 700;
         color: #c89b3c;
     }
+    .brief-card .chips {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
     .brief-card .note {
-        color: #8888aa; font-size: 0.75rem; margin-top: 12px;
+        color: #8888aa; font-size: 0.75rem; margin-top: auto; padding-top: 12px;
+    }
+    .chip-rank {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 18px;
+        height: 18px;
+        margin-right: 4px;
+        border-radius: 50%;
+        background: #2d2d4e;
+        color: #c89b3c;
+        font-size: 0.7rem;
+        font-weight: 700;
     }
     .chip {
-        display: inline-flex; align-items: center;
+        display: flex;
+        align-items: center;
+        width: 100%;
+        box-sizing: border-box;
         background: #1f1f33;
         border: 1px solid #2d2d4e;
         border-radius: 999px;
         padding: 3px 12px 3px 4px;
-        margin: 3px 6px 3px 0;
+        margin: 0;
         font-size: 0.85rem; color: #e8e8f0;
         white-space: nowrap;
     }
@@ -115,37 +168,40 @@ st.markdown("""
 
 
 # ── DB connection ─────────────────────────────────────────────────────────────
+MAJOR_LEAGUES = ["LCK", "LPL", "LEC", "LCS"]
+_db_url = os.environ.get("DATABASE_URL")
+if not _db_url:
+    st.error("DATABASE_URL not set in .env")
+    st.stop()
+
+
 @st.cache_resource
 def get_engine():
-    url = os.environ.get("DATABASE_URL")
-    if not url:
-        st.error("DATABASE_URL not set in .env")
-        st.stop()
-    return create_engine(url)
+    return create_engine(_db_url)
 
 
-MAJOR_LEAGUES = ["LCK", "LPL", "LEC", "LCS"]
 @st.cache_data(ttl=120)
 def load_pro(_engine) -> pd.DataFrame:
+    sql = text(
+        "SELECT champion, patch, league, games_played, wins, bans, total_games, "
+        "winrate, pick_rate, ban_rate, presence, kda, avg_dpm, avg_gd15 "
+        "FROM pro_champion_stats "
+        "WHERE league IN ('LCK', 'LPL', 'LEC', 'LCS') "
+        "ORDER BY games_played DESC"
+    )
     with _engine.connect() as conn:
-        df = pd.read_sql("SELECT * FROM pro_champion_stats ORDER BY games_played DESC", conn)
-        return df[df["league"].isin(MAJOR_LEAGUES)]
-
+        df = pd.read_sql(sql, conn)
+    df["patch"] = df["patch"].map(canonical_patch)
+    return df
 
 
 @st.cache_data(ttl=120)
-def load_db_summary(_engine) -> dict:
-    with _engine.connect() as conn:
-        pro_rows   = conn.execute(text("SELECT COUNT(*) FROM pro_champion_stats")).scalar()
-        pro_champs = conn.execute(text("SELECT COUNT(DISTINCT champion) FROM pro_champion_stats")).scalar()
-        pro_patches = conn.execute(text("SELECT COUNT(DISTINCT patch) FROM pro_champion_stats")).scalar()
-        pro_leagues = conn.execute(text("SELECT COUNT(DISTINCT league) FROM pro_champion_stats")).scalar()
-    return {
-        "pro_rows": pro_rows,
-        "pro_champs": pro_champs,
-        "pro_patches": pro_patches,
-        "pro_leagues": pro_leagues,
-    }
+def load_drafts_file(path: str = "pro_drafts.csv") -> pd.DataFrame:
+    if not os.path.exists(path):
+        return pd.DataFrame()
+    df = pd.read_csv(path)
+    df["patch"] = df["patch"].map(canonical_patch)
+    return df
 
 
 engine = get_engine()
@@ -178,10 +234,13 @@ def icon_url(champ: str) -> str:
 
 def icon_html(champ: str, size: int = 22) -> str:
     url = icon_url(champ)
+    name = escape(champ)
     if not url:
-        return champ
-    return (f'<img src="{url}" width="{size}" height="{size}" '
-            f'style="border-radius:6px;vertical-align:-{size//4}px;margin-right:4px"/>{champ}')
+        return name
+    return (
+        f'<img src="{escape(url, quote=True)}" width="{size}" height="{size}" '
+        f'style="border-radius:6px;vertical-align:-{size//4}px;margin-right:4px"/>{name}'
+    )
 
 _pro_all = load_pro(engine)
 _pallete = px.colors.qualitative.Dark24 + px.colors.qualitative.Light24
@@ -200,7 +259,7 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 # ── top-level metrics ─────────────────────────────────────────────────────────
-summary = load_db_summary(engine)
+summary = summarize(_pro_all)
 c1, c2, c3, c4 = st.columns(4)
 c1.metric("Stat Rows",      f"{summary['pro_rows']:,}")
 c2.metric("Champions",      f"{summary['pro_champs']:,}")
@@ -208,94 +267,6 @@ c3.metric("Patches",        f"{summary['pro_patches']:,}")
 c4.metric("Leagues",        f"{summary['pro_leagues']:,}")
 
 st.markdown("---")
-
-def generate_pro_play_brief(df: pd.DataFrame) -> list[dict]:
-    """Each item: {icon, label, chips: [(champion, stat_text)], note}"""
-    if df.empty:
-        return []
-
-    latest_patch = df["patch"].max()
-    patches = sorted(df["patch"].unique(), reverse=True)
-    latest_df = df[df["patch"] == latest_patch]
-    prev_df = df[df["patch"] == patches[1]] if len(patches) > 1 else None
-    brief = []
-
-    # When multiple leagues are in play (e.g. "All Major"), the same champion
-    # has one row per league -- aggregate to a single row per champion so
-    # rankings are across leagues, not per-league duplicates.
-    SUM_COLS = ["games_played", "wins", "bans", "total_games"]
-    MEAN_COLS = ["avg_dpm", "avg_gd15"]
-
-    def collapse(d: pd.DataFrame) -> pd.DataFrame:
-        if d["league"].nunique() <= 1:
-            return d
-        agg = {c: (c, "sum") for c in SUM_COLS if c in d.columns}
-        agg.update({c: (c, "mean") for c in MEAN_COLS if c in d.columns})
-        out = d.groupby("champion", as_index=False).agg(**agg)
-        # recompute rates from collapsed counts when possible
-        if {"games_played", "bans", "total_games"} <= set(out.columns):
-            out["presence"] = (out["games_played"] + out["bans"]) / out["total_games"].clip(lower=1)
-        if {"wins", "games_played"} <= set(out.columns):
-            out["winrate"] = out["wins"] / out["games_played"].clip(lower=1)
-        return out
-
-    latest_df = collapse(latest_df)
-    if prev_df is not None:
-        prev_df = collapse(prev_df)
-
-    # 1. 🔥 Priority Picks
-    if not latest_df.empty:
-        top_3 = latest_df.sort_values(by="presence", ascending=False).head(3)
-        brief.append(dict(
-            icon="🔥", label="Priority Picks",
-            chips=[(r["champion"], f"{r['presence']:.0%}", r.get("league", "ALL")) for _, r in top_3.iterrows()],
-            note=f"highest presence in patch {latest_patch}",
-        ))
-
-    # 2. 📈 Rising Champions
-    if prev_df is not None and not latest_df.empty:
-        merge_on = ["champion"] + (["league"] if "league" in latest_df.columns else [])
-        joined = pd.merge(latest_df, prev_df, on=merge_on, suffixes=("_latest", "_prev"))
-        joined["presence_diff"] = joined["presence_latest"] - joined["presence_prev"]
-        top_3_rising = joined.sort_values(by="presence_diff", ascending=False).head(3)
-        top_3_rising = top_3_rising[top_3_rising["presence_diff"] > 0.05]
-        if not top_3_rising.empty:
-            brief.append(dict(
-                icon="📈", label="Rising Champions",
-                chips=[(r["champion"], f"{r['presence_prev']:.0%} → {r['presence_latest']:.0%}", r.get("league", "ALL")) for _, r in top_3_rising.iterrows()],
-                note=f"presence gain from {patches[1]} to {latest_patch}",
-            ))
-
-        # 3. 🚫 Must-Ban / High Impact
-    if not latest_df.empty:
-        high_presence = latest_df[latest_df["presence"] >= 0.25]
-        if not high_presence.empty:
-            top_3_mb = high_presence.sort_values(by="winrate", ascending=False).head(3)
-            brief.append(dict(
-                icon="🚫", label="Must-Ban / High Impact",
-                chips=[(r["champion"], f"{r['winrate']:.0%} WR", r.get("league", "ALL")) for _, r in top_3_mb.iterrows()],
-                note="25%+ presence, winning games",
-            ))
-
-    # 4. ⚔️ Top Damage Dealers
-    if not latest_df.empty:
-        top_3_dpm = latest_df.sort_values(by="avg_dpm", ascending=False).head(3)
-        brief.append(dict(
-            icon="⚔️", label="Top Damage Dealers",
-            chips=[(r["champion"], f"{r['avg_dpm']:.0f} DPM", r.get("league", "ALL")) for _, r in top_3_dpm.iterrows()],
-            note=f"highest damage per minute in patch {latest_patch}",
-        ))
-
-    # 5. 💎 Pocket Punishers
-    pocket = df[(df["games_played"] >= 3) & (df["winrate"] >= 0.60) & (df["presence"] <= 0.25)].sort_values(by="winrate", ascending=False).head(3)
-    if not pocket.empty:
-        brief.append(dict(
-            icon="💎", label="Pocket Punishers",
-            chips=[(r["champion"], f"{r['winrate']:.0%} WR · {r['games_played']}g", r.get("league", "ALL")) for _, r in pocket.iterrows()],
-            note="low presence, high win rate — hidden counterpicks",
-        ))
-    return brief
-
 
 # ── Pro Play Brief Section ───────────────────────────────────────────────────
 col_b1, col_b2 = st.columns([3, 1])
@@ -313,31 +284,62 @@ if brief_league != "All Major":
 brief_items = generate_pro_play_brief(pro_brief_data)
 
 if brief_items:
-    cols = st.columns(min(3, len(brief_items)))
-    for i, item in enumerate(brief_items):
-        with cols[i % len(cols)]:
-            chips_html = "".join(
-                f'<span class="chip">{icon_html(champ, 22)}{champ}'
-                f'<span class="chip-league">{league}</span><b>{stat}</b></span>'
-                for champ, stat, league in item["chips"]
-            )
-            st.markdown(
-                f"""<div class="brief-card">
-                        <div class="head"><span class="ico">{item['icon']}</span><span class="label">{item['label']}</span></div>
-                        <div>{chips_html}</div>
-                        <div class="note">{item['note']}</div>
-                    </div>""",
-                unsafe_allow_html=True,
-            )
+    cards = []
+    for item in brief_items:
+        chips_html = "".join(
+            f'<span class="chip"><span class="chip-rank">{rank}</span>'
+            f'{icon_html(champ, 22)}'
+            f'<span class="chip-league">{escape(str(league))}</span>'
+            f'<b>{escape(str(stat))}</b></span>'
+            for rank, (champ, stat, league) in enumerate(item["chips"], start=1)
+        )   
+        cards.append(
+            f'<div class="brief-card">'
+            f'<div class="head"><span class="ico">{escape(item["icon"])}</span>'
+            f'<span class="label">{escape(item["label"])}</span></div>'
+            f'<div class="chips">{chips_html}</div>'
+            f'<div class="note">{escape(item["note"])}</div>'
+            f'</div>'
+        )
+    st.markdown(
+        f'<div class="brief-grid">{"".join(cards)}</div>',
+        unsafe_allow_html=True,
+    )
 else:
     st.info("No brief data for the selected league.")
 
 st.markdown("---")
 
+# champs that appear on any brief card
+brief_champs = []
+for item in brief_items:
+    for champ, _, _ in item["chips"]:
+        if champ not in brief_champs:
+            brief_champs.append(champ)
+
+if brief_champs:
+    why_champ = st.pills("Why is this prioritized?", brief_champs, key="why_champ")
+    if why_champ:
+        # latest patch from the filtered brief data
+        patches = sorted(pro_brief_data["patch"].unique(), key=patch_sort_key, reverse=True)
+        patch = patches[0]
+        league = None if brief_league == "All Major" else brief_league
+        drafts = load_drafts_file()
+        # empty changes for now is fine
+        changes = pd.DataFrame(columns=["patch", "champion", "category", "detail"])
+        bullets = explain_priority(
+            why_champ, patch, league, pro_brief_data, drafts, changes
+        )
+        st.subheader(f"Why {why_champ}?")
+        if not bullets:
+            st.caption("Not enough signal.")
+        else:
+            for b in bullets:
+                st.markdown(f"- {b}")
 
 
 # ── tabs ──────────────────────────────────────────────────────────────────────
-tab_pro, tab_lookup = st.tabs(["🎙️ Pro Stats", "🔍 Champion Lookup"])
+tab_pro, tab_lookup, tab_draft = st.tabs(["🎙️ Pro Stats", "🔍 Champion Lookup", "Draft"])
 
 
 # ════════════════════════════════════════════════════════════════════════
@@ -390,17 +392,7 @@ with tab_pro:
 
         # 3. Filter and plot only the selected champions
         if selected_champs:
-            chart_data = (
-                filtered_p[filtered_p["champion"].isin(selected_champs)]
-                .groupby(["patch", "champion"])[["games_played", "wins"]]
-                .sum()
-                .reset_index()
-                .assign(
-                    winrate=lambda d: d["wins"] / d["games_played"],
-                    pick_rate=lambda d: d["games_played"],  # relative, used for shape only
-                )
-                .sort_values("patch")
-            )
+            chart_data = rates_by_patch(filtered_p[filtered_p["champion"].isin(selected_champs)])
             fig = px.line(
                 chart_data, x="patch", y=metric, color="champion", markers=True, color_discrete_map=champion_colors,
             )
@@ -409,8 +401,7 @@ with tab_pro:
                 paper_bgcolor="rgba(0,0,0,0)",
                 plot_bgcolor="rgba(0,0,0,0)",
             )
-            # staticPlot disables zoom/pan/drag and the hover toolbar entirely
-            st.plotly_chart(fig, use_container_width=True, config={"staticPlot": True})
+            st.plotly_chart(fig, width="stretch", config={"staticPlot": True})
         else:
             st.info("Select at least one champion to display graph.")
 
@@ -423,7 +414,7 @@ with tab_pro:
               # Patch and League selectors for Matrix
         col_m1, col_m2 = st.columns(2)
         with col_m1:
-            patches = sorted(pro["patch"].unique(), reverse=True)
+            patches = sorted(pro["patch"].unique(), key=patch_sort_key, reverse=True)
             sel_matrix_patch = st.selectbox("Matrix Patch", ["All"] + patches, key="matrix_patch")
         with col_m2:
             leagues = sorted(pro["league"].dropna().unique())
@@ -480,7 +471,7 @@ with tab_pro:
             yaxis=dict(tickformat=".0%"),
         )
 
-        st.plotly_chart(fig_quad, use_container_width=True)
+        st.plotly_chart(fig_quad, width="stretch")
 
         # ── Full Table ──────────────────────────────
         st.markdown("---")
@@ -489,7 +480,7 @@ with tab_pro:
         # 1. Column Header Filter Inputs
         fc1, fc2, fc3 = st.columns(3)
         with fc1:
-            patches = sorted(pro["patch"].unique(), reverse=True)
+            patches = sorted(pro["patch"].unique(), key=patch_sort_key, reverse=True)
             tbl_patch = st.selectbox("Filter Patch", ["All"] + patches, key="tbl_patch")
         with fc2:
             leagues = sorted(pro["league"].dropna().unique())
@@ -504,7 +495,7 @@ with tab_pro:
         if tbl_league != "All":
             table_data = table_data[table_data["league"] == tbl_league]
         if tbl_champ_search:
-            table_data = table_data[table_data["champion"].str.contains(tbl_champ_search, case=False, na=False)]
+            table_data = table_data[table_data["champion"].str.contains(tbl_champ_search, case=False, na=False, regex=False)]
 
         # 3. Render Table with Stats
         st.dataframe(
@@ -521,7 +512,7 @@ with tab_pro:
                 "avg_dpm":  "{:.1f}",
             })
             .background_gradient(subset=["winrate"], cmap="RdYlGn", vmin=0.3, vmax=0.7),
-            use_container_width=True,
+            width="stretch",
             height=450,
             column_config={
                 "icon": st.column_config.ImageColumn("", width="small"),
@@ -535,107 +526,186 @@ with tab_pro:
 # ════════════════════════════════════════════════════════════════════════
 with tab_lookup:
     pro = load_pro(engine)
-
-    all_champs = sorted(pro["champion"].unique())
-    sel_champ = st.selectbox("Champion", all_champs, key="cmp_champ")
-
-    st.markdown(icon_html(sel_champ, 42), unsafe_allow_html=True)
-
-    pro_champ = pro[pro["champion"] == sel_champ].copy()
-
-    col_a, col_b = st.columns([2,1])
-    with col_a:
-        leagues_avail = ["All"] + sorted(pro_champ["league"].dropna().unique())
-        sel_lk_league = st.selectbox("League", leagues_avail, key="lk_league")
-
-    champ_filtered = (
-        pro_champ if sel_lk_league == "All"
-        else pro_champ[pro_champ["league"] == sel_lk_league]
-    )
-
-    # Aggregate across leagues for the trend lines
-    by_patch = (
-        champ_filtered.groupby("patch")
-        .agg(games_played=("games_played", "sum"), wins=("wins", "sum"))
-        .assign(
-            winrate=lambda d: d["wins"] / d["games_played"],
-            pick_rate=lambda d: d["games_played"],
-        )
-        .sort_index()
-    )
-
-    champ_color = champion_colors.get(sel_champ, "#c89b3c")
-
-    col_wr, col_pr = st.columns(2)
-    with col_wr:
-        st.subheader(f"{sel_champ} — winrate by patch")
-        if by_patch.empty:
-            st.info("No data.")
-        else:
-            fig_wr = px.line(
-                by_patch.reset_index(), x="patch", y="winrate", markers=True,
-                color_discrete_sequence=[champ_color],
-            )
-            fig_wr.update_layout(
-                margin=dict(l=10, r=10, t=10, b=10),
-                paper_bgcolor="rgba(0,0,0,0)",
-                plot_bgcolor="rgba(0,0,0,0)",
-            )
-            st.plotly_chart(fig_wr, use_container_width=True, config={"staticPlot": True})
-
-    with col_pr:
-        st.subheader(f"{sel_champ} — games played by patch")
-        if by_patch.empty:
-            st.info("No data.")
-        else:
-            fig_pr = px.line(
-                by_patch.reset_index(), x="patch", y="games_played", markers=True,
-                color_discrete_sequence=[champ_color],
-            )
-            fig_pr.update_layout(
-                margin=dict(l=10, r=10, t=10, b=10),
-                paper_bgcolor="rgba(0,0,0,0)",
-                plot_bgcolor="rgba(0,0,0,0)",
-            )
-            st.plotly_chart(fig_pr, use_container_width=True, config={"staticPlot": True})
-
-    st.markdown("---")
-    st.subheader("Recent balance changes")
-
-    @st.cache_data(ttl=3600)
-    def load_changes(_engine) -> pd.DataFrame:
-        with _engine.connect() as conn:
-            try:
-                return pd.read_sql("SELECT patch, champion, category, detail FROM patch_champion_changes ORDER BY patch DESC", conn)
-            except Exception:
-                return pd.DataFrame()
-
-    changes_all = load_changes(engine)
-    if changes_all.empty:
-        st.info("No balance-change data — run `python -m ingestion.load_patch_changes`.")
+    if pro.empty:
+        st.info("No data yet — run `python -m ingestion.load_pro_stats` first.")
     else:
-        champ_changes = changes_all[changes_all["champion"] == sel_champ]
-        if champ_changes.empty:
-            st.caption(f"No balance changes recorded for {sel_champ} in ingested patches ({', '.join(sorted(changes_all['patch'].unique(), reverse=True))}).")
-        else:
-            emoji = {"buff": "🟢", "nerf": "🔴", "bugfix": "🔧", "change": "⚪"}
-            for _, r in champ_changes.iterrows():
-                st.markdown(
-                    f"**{emoji.get(r['category'], '⚪')} `{r['patch']}`** — {r['detail']}",
-                    unsafe_allow_html=True,
+        all_champs = sorted(pro["champion"].unique())
+        sel_champ = st.selectbox("Champion", all_champs, key="cmp_champ")
+
+        st.markdown(icon_html(sel_champ, 42), unsafe_allow_html=True)
+
+        pro_champ = pro[pro["champion"] == sel_champ].copy()
+
+        col_a, col_b = st.columns([2, 1])
+        with col_a:
+            leagues_avail = ["All"] + sorted(pro_champ["league"].dropna().unique())
+            sel_lk_league = st.selectbox("League", leagues_avail, key="lk_league")
+
+        champ_filtered = (
+            pro_champ if sel_lk_league == "All"
+            else pro_champ[pro_champ["league"] == sel_lk_league]
+        )
+
+        by_patch = (
+            champ_filtered.groupby("patch")
+            .agg(games_played=("games_played", "sum"), wins=("wins", "sum"))
+            .assign(winrate=lambda d: d["wins"] / d["games_played"].clip(lower=1))
+            .sort_index()
+        )
+
+        champ_color = champion_colors.get(sel_champ, "#c89b3c")
+
+        col_wr, col_pr = st.columns(2)
+        with col_wr:
+            st.subheader(f"{sel_champ} — winrate by patch")
+            if by_patch.empty:
+                st.info("No data.")
+            else:
+                fig_wr = px.line(
+                    by_patch.reset_index(), x="patch", y="winrate", markers=True,
+                    color_discrete_sequence=[champ_color],
                 )
+                fig_wr.update_layout(
+                    margin=dict(l=10, r=10, t=10, b=10),
+                    paper_bgcolor="rgba(0,0,0,0)",
+                    plot_bgcolor="rgba(0,0,0,0)",
+                )
+                st.plotly_chart(fig_wr, width="stretch", config={"staticPlot": True})
 
-    st.markdown("---")
-    st.subheader("Full breakdown by patch & league")
-    if champ_filtered.empty:
-        st.info("No data for this champion / league combination.")
+        with col_pr:
+            st.subheader(f"{sel_champ} — games played by patch")
+            if by_patch.empty:
+                st.info("No data.")
+            else:
+                fig_pr = px.line(
+                    by_patch.reset_index(), x="patch", y="games_played", markers=True,
+                    color_discrete_sequence=[champ_color],
+                )
+                fig_pr.update_layout(
+                    margin=dict(l=10, r=10, t=10, b=10),
+                    paper_bgcolor="rgba(0,0,0,0)",
+                    plot_bgcolor="rgba(0,0,0,0)",
+                )
+                st.plotly_chart(fig_pr, width="stretch", config={"staticPlot": True})
+
+        st.markdown("---")
+        st.subheader("Recent balance changes")
+
+        @st.cache_data(ttl=3600)
+        def load_changes(_engine) -> pd.DataFrame:
+            with _engine.connect() as conn:
+                try:
+                    return pd.read_sql(
+                        "SELECT patch, champion, category, detail FROM patch_champion_changes ORDER BY patch DESC",
+                        conn,
+                    )
+                except Exception:
+                    return pd.DataFrame()
+
+        changes_all = load_changes(engine)
+        if changes_all.empty:
+            st.info("No balance-change data — run `python -m ingestion.load_patch_changes`.")
+        else:
+            champ_changes = changes_all[changes_all["champion"] == sel_champ]
+            ingested = ", ".join(sorted(changes_all["patch"].map(canonical_patch).unique(), key=patch_sort_key, reverse=True))
+            if champ_changes.empty:
+                st.caption(f"No balance changes recorded for {sel_champ} in ingested patches ({ingested}).")
+            else:
+                emoji = {"buff": "🟢", "nerf": "🔴", "bugfix": "🔧", "change": "⚪"}
+                for _, r in champ_changes.iterrows():
+                    st.markdown(
+                        f"**{emoji.get(r['category'], '⚪')} `{canonical_patch(r['patch'])}`** — {r['detail']}"
+                    )
+
+        st.markdown("---")
+        st.subheader("Full breakdown by patch & league")
+        if champ_filtered.empty:
+            st.info("No data for this champion / league combination.")
+        else:
+            st.dataframe(
+                champ_filtered[["patch", "league", "games_played", "wins", "winrate", "pick_rate"]]
+                .sort_values(["patch", "games_played"], ascending=[False, False])
+                .style.format({"winrate": "{:.1%}", "pick_rate": "{:.1%}"})
+                .background_gradient(subset=["winrate"], cmap="RdYlGn", vmin=0.3, vmax=0.7),
+                width="stretch",
+            )
+
+
+# ════════════════════════════════════════════════════════════════════════
+#  TAB 3 — Draft (next action by presence / first-pick rate)
+# ════════════════════════════════════════════════════════════════════════
+with tab_draft:
+    drafts = load_drafts_file()
+    pro = load_pro(engine)
+    if drafts.empty:
+        st.info("No draft data — run `python oracle_elixir.py --csv <oe.csv>` (writes pro_drafts.csv).")
+    elif pro.empty:
+        st.info("No data yet — run `python -m ingestion.load_pro_stats` first.")
     else:
-        st.dataframe(
-            champ_filtered[["patch", "league", "games_played", "wins", "winrate", "pick_rate"]]
-            .sort_values(["patch", "games_played"], ascending=[False, False])
-            .style.format({"winrate": "{:.1%}", "pick_rate": "{:.1%}"})
-            .background_gradient(subset=["winrate"], cmap="RdYlGn", vmin=0.3, vmax=0.7),
-            use_container_width=True,
-        )
+        st.caption("Fill the board in draft order, then suggest the next ban or pick.")
+        patches = sorted(drafts["patch"].unique(), key=patch_sort_key, reverse=True)
+        champs = sorted(pro["champion"].dropna().unique())
+        with st.form("draft_board"):
+            c1, c2, c3 = st.columns(3)
+            with c1:
+                d_patch = st.selectbox("Patch", patches, key="draft_patch")
+            with c2:
+                d_league = st.selectbox("League", ["All Major"] + MAJOR_LEAGUES, key="draft_league")
+            with c3:
+                d_first = st.segmented_control("First pick", ["Blue", "Red"], default="Blue", required=True, key="draft_first")
+            st.markdown("**Blue**")
+            blue = {}
+            bc = st.columns(5)
+            for i, col in enumerate(bc, 1):
+                with col:
+                    blue[f"ban{i}"] = st.selectbox(f"Blue ban {i}", champs, index=None, placeholder="Open", key=f"bb{i}")
+            pc = st.columns(5)
+            for i, col in enumerate(pc, 1):
+                with col:
+                    blue[f"pick{i}"] = st.selectbox(f"Blue pick {i}", champs, index=None, placeholder="Open", key=f"bp{i}")
+            st.markdown("**Red**")
+            red = {}
+            rc = st.columns(5)
+            for i, col in enumerate(rc, 1):
+                with col:
+                    red[f"ban{i}"] = st.selectbox(f"Red ban {i}", champs, index=None, placeholder="Open", key=f"rb{i}")
+            qc = st.columns(5)
+            for i, col in enumerate(qc, 1):
+                with col:
+                    red[f"pick{i}"] = st.selectbox(f"Red pick {i}", champs, index=None, placeholder="Open", key=f"rp{i}")
+            submitted = st.form_submit_button("Suggest next")
+
+        if submitted:
+            first = d_first or "Blue"
+            slot = next_open_slot(first, blue, red)
+            if slot is None:
+                st.info("Draft is complete.")
+            else:
+                action, side, n = slot
+                st.subheader(f"Next: {side} {action} {n}")
+                taken = {
+                    v for team in (blue, red) for v in team.values() if v
+                }
+                stats = pro[pro["patch"] == d_patch]
+                if d_league != "All Major":
+                    stats = stats[stats["league"] == d_league]
+                else:
+                    stats = stats.groupby("champion", as_index=False).agg(presence=("presence", "mean"))
+                dsub = drafts[drafts["patch"] == d_patch]
+                if d_league != "All Major":
+                    dsub = dsub[dsub["league"] == d_league]
+                is_fp = action == "pick" and side == first and n == 1
+                picks = suggest_next(
+                    taken, stats, first_pick=is_fp, first_pick_rate=first_pick_rates(dsub), n=5,
+                )
+                if not picks:
+                    st.info("No remaining champions in the stats pool.")
+                else:
+                    cols = st.columns(len(picks))
+                    for col, (champ, _, reason) in zip(cols, picks):
+                        with col:
+                            with st.container(border=True):
+                                st.markdown(icon_html(champ, 28), unsafe_allow_html=True)
+                                st.caption(reason)
 
 

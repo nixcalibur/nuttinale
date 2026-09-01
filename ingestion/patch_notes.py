@@ -24,6 +24,8 @@ import re
 import pandas as pd
 import requests
 
+from patches import canonical_patch
+
 API = "https://wiki.leagueoflegends.com/en-us/api.php"
 
 
@@ -56,14 +58,24 @@ def clean_line(line: str) -> str:
     return re.sub(r"\s+", " ", s).strip()
 
 
+# ponytail: keyword invert, parse numbers if cooldown/cost lines get messy
+_INVERT_WHEN_UP = (
+    "cooldown", "mana cost", "energy cost", "cast time",
+    "charge time", "delay", "damage taken", "recharge",
+)
+
+
 def classify(line_clean: str) -> str:
     l = line_clean.lower()
     if "bug fix" in l:
         return "bugfix"
-    if any(k in l for k in ("increased", "new effect", "new:", "buffed")):
-        return "buff"
-    if any(k in l for k in ("reduced", "decreased", "removed", "no longer")):
-        return "nerf"
+    up = any(k in l for k in ("increased", "new effect", "new:", "buffed"))
+    down = any(k in l for k in ("reduced", "decreased", "removed", "no longer"))
+    invert = any(k in l for k in _INVERT_WHEN_UP)
+    if up and not down:
+        return "nerf" if invert else "buff"
+    if down and not up:
+        return "buff" if invert else "nerf"
     return "change"
 
 
@@ -93,7 +105,7 @@ def ingest_patch(patch: str) -> pd.DataFrame:
     df = parse_changes(txt)
     if df.empty:
         return df
-    df.insert(0, "patch", patch)
+    df.insert(0, "patch", canonical_patch(patch))
     return df
 
 

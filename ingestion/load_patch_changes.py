@@ -12,6 +12,8 @@ from sqlalchemy import create_engine, text
 
 from dotenv import load_dotenv
 
+from patches import canonical_patch
+
 load_dotenv()
 
 CREATE_SQL = """
@@ -29,6 +31,7 @@ CREATE INDEX IF NOT EXISTS idx_pcc_champion ON patch_champion_changes(champion);
 def load(csv_path: str):
     df = pd.read_csv(csv_path, dtype={"patch": str})
     df = df.rename(columns={"line_clean": "detail"})[["patch", "champion", "category", "detail"]]
+    df["patch"] = df["patch"].map(canonical_patch)
     df = df.drop_duplicates()
 
     engine = create_engine(os.environ["DATABASE_URL"])

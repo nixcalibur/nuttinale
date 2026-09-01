@@ -15,6 +15,8 @@ import argparse
 
 import pandas as pd
 
+from patches import canonical_patch
+
 PLAYER_POSITIONS = {"top", "jng", "mid", "bot", "sup"}
 
 # Columns we actually need for a champ pro-stats view. The raw file has 100+
@@ -42,12 +44,14 @@ def load_data(csv_path: str) -> tuple[pd.DataFrame, pd.DataFrame]:
     player_rows = df[df["position"].isin(PLAYER_POSITIONS)][KEEP_COLUMNS].copy()
     player_rows["date"] = pd.to_datetime(player_rows["date"])
     player_rows["result"] = player_rows["result"].astype(int)
+    player_rows["patch"] = player_rows["patch"].map(canonical_patch)
     player_rows["golddiffat15"] = pd.to_numeric(player_rows["golddiffat15"], errors="coerce").fillna(0)
     player_rows["dpm"] = pd.to_numeric(player_rows["dpm"], errors="coerce").fillna(0)
 
     # Extract bans (1 row per game/team to avoid duplicates)
     ban_cols = ["ban1", "ban2", "ban3", "ban4", "ban5"]
     team_rows = df[df["position"] == "team"][["gameid", "patch", "league"] + ban_cols].drop_duplicates()
+    team_rows["patch"] = team_rows["patch"].map(canonical_patch)
     
     # Melt bans into single column: (gameid, patch, league, champion)
     bans = team_rows.melt(
@@ -58,6 +62,20 @@ def load_data(csv_path: str) -> tuple[pd.DataFrame, pd.DataFrame]:
     bans = bans[bans["champion"] != ""]
 
     return player_rows, bans
+
+
+DRAFT_COLS = [
+    "gameid", "league", "patch", "side", "teamname", "firstPick",
+    "ban1", "ban2", "ban3", "ban4", "ban5",
+    "pick1", "pick2", "pick3", "pick4", "pick5", "result",
+]
+
+
+def load_drafts(csv_path: str) -> pd.DataFrame:
+    df = pd.read_csv(csv_path, usecols=DRAFT_COLS + ["position"], low_memory=False)
+    teams = df[df["position"] == "team"][DRAFT_COLS].drop_duplicates()
+    teams["patch"] = teams["patch"].map(canonical_patch)
+    return teams.reset_index(drop=True)
 
 
 def champion_pro_summary(player_rows: pd.DataFrame, bans: pd.DataFrame) -> pd.DataFrame:
@@ -125,6 +143,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--csv", required=True, help="Path to Oracle's Elixir season CSV")
     parser.add_argument("--out", default="pro_champion_stats.csv")
+    parser.add_argument("--drafts-out", default="pro_drafts.csv")
     args = parser.parse_args()
 
     player_rows, bans = load_data(args.csv)
@@ -134,4 +153,8 @@ if __name__ == "__main__":
     summary.to_csv(args.out, index=False)
     print(f"Wrote pro stats to {args.out}")
     print(summary.head(10))
+
+    drafts = load_drafts(args.csv)
+    drafts.to_csv(args.drafts_out, index=False)
+    print(f"Wrote {len(drafts)} draft rows to {args.drafts_out}")
 

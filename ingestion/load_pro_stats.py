@@ -14,19 +14,28 @@ import pandas as pd
 from sqlalchemy import create_engine, text
 from dotenv import load_dotenv
 
+from patches import canonical_patch
+
 load_dotenv()
 
 
 def load(csv_path: str, database_url: str) -> None:
     df = pd.read_csv(csv_path)
+    required = {
+        "champion", "patch", "league", "games_played", "wins", "bans", "total_games",
+        "winrate", "pick_rate", "ban_rate", "presence", "kda", "avg_dpm", "avg_gd15",
+    }
+    missing = required - set(df.columns)
+    if missing:
+        raise ValueError(f"CSV is missing expected columns: {missing}")
 
+    df["patch"] = df["patch"].map(canonical_patch)
     df["winrate"] = df["winrate"].clip(0, 0.9999).round(4)
     df["pick_rate"] = df["pick_rate"].clip(0, 0.9999).round(4)
     df["ban_rate"] = df["ban_rate"].clip(0, 0.9999).round(4)
     df["presence"] = df["presence"].clip(0, 0.9999).round(4)
 
     engine = create_engine(database_url)
-
     upsert_sql = text("""
         INSERT INTO pro_champion_stats
             (champion, patch, league, games_played, wins, bans, total_games,
@@ -48,48 +57,13 @@ def load(csv_path: str, database_url: str) -> None:
             avg_gd15     = EXCLUDED.avg_gd15,
             updated_at   = now()
     """)
-
-    cols = ["champion", "patch", "league", "games_played", "wins", "bans", "total_games",
-            "winrate", "pick_rate", "ban_rate", "presence", "kda", "avg_dpm", "avg_gd15"]
+    cols = [
+        "champion", "patch", "league", "games_played", "wins", "bans", "total_games",
+        "winrate", "pick_rate", "ban_rate", "presence", "kda", "avg_dpm", "avg_gd15",
+    ]
     rows = df[cols].to_dict(orient="records")
-
     with engine.begin() as conn:
         conn.execute(upsert_sql, rows)
-
-    print(f"Upserted {len(rows)} rows into pro_champion_stats")
-
-    df = pd.read_csv(csv_path)
-
-    required = {"champion", "patch", "league", "games_played", "wins", "winrate", "pick_rate"}
-    missing = required - set(df.columns)
-    if missing:
-        raise ValueError(f"CSV is missing expected columns: {missing}")
-
-    # Clamp rates to [0, 1] to satisfy the NUMERIC(5,4) constraint
-    df["winrate"] = df["winrate"].clip(0, 0.9999).round(4)
-    df["pick_rate"] = df["pick_rate"].clip(0, 0.9999).round(4)
-
-    engine = create_engine(database_url)
-
-    # Upsert: insert or update on conflict
-    upsert_sql = text("""
-        INSERT INTO pro_champion_stats
-            (champion, patch, league, games_played, wins, winrate, pick_rate, updated_at)
-        VALUES
-            (:champion, :patch, :league, :games_played, :wins, :winrate, :pick_rate, now())
-        ON CONFLICT (champion, patch, league) DO UPDATE SET
-            games_played = EXCLUDED.games_played,
-            wins         = EXCLUDED.wins,
-            winrate      = EXCLUDED.winrate,
-            pick_rate    = EXCLUDED.pick_rate,
-            updated_at   = now()
-    """)
-
-    rows = df[["champion", "patch", "league", "games_played", "wins", "winrate", "pick_rate"]].to_dict(orient="records")
-
-    with engine.begin() as conn:
-        conn.execute(upsert_sql, rows)
-
     print(f"Upserted {len(rows)} rows into pro_champion_stats")
 
 
