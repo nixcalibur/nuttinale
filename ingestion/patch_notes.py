@@ -24,17 +24,20 @@ import re
 import pandas as pd
 import requests
 
-from patches import canonical_patch
+from core.patches import canonical_patch, wiki_patch
 
 API = "https://wiki.leagueoflegends.com/en-us/api.php"
+_HEADERS = {"User-Agent": "lol-pro-intel/0.1 (local dashboard; patch-notes ingest)"}
 
 
 def fetch_patch_notes(patch: str) -> str:
-    """patch like '26.16' (or 'V26.16'). Returns wikitext."""
-    page = patch if patch.startswith("V") else f"V{patch}"
+    """patch like '16.16' / '26.16' / 'V26.16'. Returns wikitext."""
+    raw = str(patch).lstrip("Vv")
+    page = f"V{wiki_patch(raw)}"
     r = requests.get(
         API,
         params={"action": "parse", "page": page, "format": "json", "prop": "wikitext"},
+        headers=_HEADERS,
         timeout=20,
     )
     r.raise_for_status()
@@ -47,12 +50,24 @@ def fetch_patch_notes(patch: str) -> str:
 def clean_line(line: str) -> str:
     """Strip wiki markup templates so the text is human-readable."""
     s = line
-    # common value templates: {{fd|1.1}} -> 1.1, {{ap|75 to 155}} -> 75 to 155
-    s = re.sub(r"\{\{(?:fd|ap|as|pp|ai)\|([^}|]+)(?:\|[^}]*)?\}\}", r"\1", s)
-    # champion/ability/unit icons: {{ci|Akshan}} -> Akshan, {{ai|X|Y}} -> Y? handled above
-    s = re.sub(r"\{\{(?:ci|ui|sbc)\|([^}|]+)(?:\|[^}]*)?\}\}", r"\1", s)
-    # leftover templates and links
-    s = re.sub(r"\{\{[^}]*\}\}", "", s)
+    # Expand innermost {{...}} first so nested as/ap/fd keep their numbers.
+    inner = re.compile(r"\{\{([^{}]+)\}\}")
+
+    def _expand(m: re.Match) -> str:
+        parts = m.group(1).split("|")
+        name = parts[0].strip().lower()
+        args = [a for a in parts[1:] if a != ""]
+        if name in ("ci", "ui", "sbc") and args:
+            return args[0]
+        if name in ("fd", "ap", "as", "pp", "ai") and args:
+            vals = [a for a in args if not a.startswith("key=")]
+            return vals[0] if vals else ""
+        return " ".join(args) if args else ""
+
+    while True:
+        s, n = inner.subn(_expand, s)
+        if n == 0:
+            break
     s = re.sub(r"\[\[(?:[^|\]]*\|)?([^\]]+)\]\]", r"\1", s)
     s = re.sub(r"'''?", "", s)
     return re.sub(r"\s+", " ", s).strip()
@@ -79,6 +94,10 @@ def classify(line_clean: str) -> str:
     return "change"
 
 
+# Section-header bullets that parse_changes should never emit as change rows
+_HEADER_BULLETS = {"stats", "general", "abilities", "bugs", "vfx", "sfx", "runes"}
+
+
 def parse_changes(txt: str) -> pd.DataFrame:
     """Extract champion change rows from the Champions section of patch notes."""
     m = re.search(r"==+\s*Champions\s*==+(.*?)(?===+\s*\w)", txt, re.S)
@@ -93,6 +112,8 @@ def parse_changes(txt: str) -> pd.DataFrame:
             cur = ch.group(1).strip()
         elif cur and line.strip().startswith(("*", "#")) and line.strip().lstrip("*# "):
             raw = line.strip().lstrip("*# ")
+            if raw.strip().lower() in _HEADER_BULLETS:
+                continue  # section header, not a change
             clean = clean_line(raw)
             rows.append(
                 dict(champion=cur, line_raw=raw, line_clean=clean, category=classify(clean))
@@ -109,14 +130,63 @@ def ingest_patch(patch: str) -> pd.DataFrame:
     return df
 
 
+def list_wiki_patches_for_year(year: int) -> list[str]:
+    """Wiki titles V25.01..V25.24 (skips V25.S*). Returns wiki majors like '25.01'."""
+    yy = year % 100
+    r = requests.get(
+        API,
+        params={
+            "action": "query",
+            "list": "allpages",
+            "apprefix": f"V{yy}.",
+            "aplimit": 50,
+            "format": "json",
+        },
+        headers=_HEADERS,
+        timeout=20,
+    )
+    r.raise_for_status()
+    out = []
+    for p in r.json()["query"]["allpages"]:
+        title = p["title"]  # V25.01
+        m = re.fullmatch(r"V(\d+)\.(\d+)", title)
+        if m:
+            out.append(f"{m.group(1)}.{m.group(2)}")
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--patches", nargs="+", required=True, help="e.g. 26.16 26.15")
+    ap.add_argument("--patches", nargs="+", help="e.g. 16.16 26.15 (OE or wiki majors)")
+    ap.add_argument(
+        "--from-pro-csv",
+        help="Use distinct patches from a pro_champion_stats CSV (mapped to wiki pages)",
+    )
+    ap.add_argument(
+        "--year",
+        type=int,
+        help="Ingest all numbered wiki patches for a calendar year (e.g. 2025 -> V25.01..)",
+    )
     ap.add_argument("--out", default="patch_changes.csv")
     args = ap.parse_args()
 
-    frames = [ingest_patch(p) for p in args.patches]
-    df = pd.concat([f for f in frames if not f.empty], ignore_index=True)
+    patches = list(args.patches or [])
+    if args.year:
+        patches = list(dict.fromkeys([*patches, *list_wiki_patches_for_year(args.year)]))
+    if args.from_pro_csv:
+        pro = pd.read_csv(args.from_pro_csv, usecols=["patch"])
+        from_pro = sorted({canonical_patch(p) for p in pro["patch"]}, key=lambda p: tuple(map(int, p.split("."))))
+        patches = list(dict.fromkeys([*patches, *from_pro]))
+    if not patches:
+        raise SystemExit("Pass --patches, --year, and/or --from-pro-csv")
+
+    frames = []
+    for p in patches:
+        try:
+            frames.append(ingest_patch(p))
+        except Exception as e:
+            print(f"skip {p}: {e}")
+    df = pd.concat([f for f in frames if not f.empty], ignore_index=True) if frames else pd.DataFrame()
 
     if df.empty:
         raise SystemExit("No champion changes parsed -- wiki layout may have changed.")

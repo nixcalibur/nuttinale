@@ -1,4 +1,40 @@
-.env
-.venv/
+# Python artifacts
 __pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
 *.pyc
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+env/
+
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+
+# Testing & Coverage
+.pytest_cache/
+.coverage
+htmlcov/
+.tests/
+
+# Agent & tool scratchpad / caches
+.jev_usability_cache.json
+.agents/
+.impeccable/
+PRODUCT.md
+PRODUCT.MD
+
+# Logs & temp files
+*.log
+*.tmp
+
+# OS / Editor specific
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

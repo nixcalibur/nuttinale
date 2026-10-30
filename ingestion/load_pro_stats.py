@@ -14,7 +14,7 @@ import pandas as pd
 from sqlalchemy import create_engine, text
 from dotenv import load_dotenv
 
-from patches import canonical_patch
+from core.patches import canonical_patch
 
 load_dotenv()
 

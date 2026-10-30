@@ -1,0 +1,752 @@
+@import url('https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&display=swap');
+
+html, body, [class*="css"] {
+    font-family: 'Sora', sans-serif;
+    letter-spacing: -0.01em;
+}
+
+/* Tabular numerals for stable data scanning */
+[data-testid="stMetricValue"], [data-testid="stTable"], table, .stat-val {
+    font-variant-numeric: tabular-nums;
+}
+
+/* Themed browser surfaces */
+::selection {
+    background: rgba(122, 162, 247, 0.25);
+    color: #c0caf5;
+}
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+::-webkit-scrollbar-track {
+    background: #0d0e1a;
+}
+::-webkit-scrollbar-thumb {
+    background: #252840;
+    border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+    background: #3b3f63;
+}
+
+header[data-testid="stHeader"] {
+    display: none !important;
+}
+
+.block-container {
+    padding-top: 1.5rem !important;
+}
+
+[data-testid="metric-container"] {
+    background: #141428;
+    border: 1px solid #24283b;
+    border-radius: 10px;
+    padding: 16px;
+}
+[data-testid="metric-container"] label {
+    color: #94a3b8;
+    font-size: 0.75rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+[data-testid="metric-container"] [data-testid="stMetricValue"] {
+    color: #c89b3c;
+    font-size: 1.8rem;
+    font-weight: 700;
+}
+
+.stTabs [data-baseweb="tab-list"] { gap: 8px; }
+.stTabs [data-baseweb="tab"] {
+    background: #12122a;
+    border-radius: 8px 8px 0 0;
+    color: #8888aa;
+    padding: 8px 20px;
+}
+.stTabs [aria-selected="true"] {
+    background: #1a1a3e;
+    color: #c89b3c;
+    border-bottom: 2px solid #c89b3c;
+}
+
+nav.top-nav {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 4px 0 16px 0;
+    margin-bottom: 24px;
+    border-bottom: 1px solid #24283b;
+    background: transparent;
+}
+nav.top-nav .nav-brand {
+    font-size: 1.15rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: #c0caf5;
+}
+nav.top-nav .nav-accent {
+    color: #7aa2f7;
+    font-weight: 600;
+}
+nav.top-nav .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+}
+nav.top-nav .nav-link {
+    color: #565f89;
+    font-size: 0.85rem;
+    font-weight: 500;
+    text-decoration: none;
+    letter-spacing: 0.02em;
+    transition: color 0.15s ease;
+}
+nav.top-nav .nav-link:hover {
+    color: #7aa2f7;
+}
+
+/* META Section Spacing & Layout */
+.meta-section-anchor {
+    margin-top: 8px;
+}
+.meta-grid-spacer {
+    height: 10px;
+}
+.meta-section-footer {
+    margin-bottom: 18px;
+}
+
+/* Champion icons & badges */
+.champ-icon {
+    border-radius: 6px;
+    vertical-align: middle;
+    object-fit: cover;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+}
+
+.champ-with-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+}
+.champ-name {
+    font-weight: 600;
+    font-size: 1.05em;
+    color: #e2e8f0;
+}
+
+.brief-rank-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 4px 0;
+}
+.brief-rank-num {
+    color: #94a3b8;
+    font-size: 0.9em;
+    font-weight: 700;
+    min-width: 14px;
+}
+
+/* Stat badges */
+.stat-badge {
+    display: inline-block;
+    font-weight: 700;
+    font-size: 0.85em;
+    padding: 3px 8px;
+    border-radius: 6px;
+    letter-spacing: 0.3px;
+    margin-left: auto;
+    white-space: nowrap;
+}
+.stat-badge.priority {
+    color: #f59e0b;
+    background: rgba(245, 158, 11, 0.15);
+}
+
+/* Balance change badges */
+.balance-badge {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    margin-right: 6px;
+}
+.balance-badge.buff {
+    color: #10b981;
+    background: rgba(16, 185, 129, 0.15);
+}
+.balance-badge.nerf {
+    color: #f43f5e;
+    background: rgba(244, 63, 94, 0.15);
+}
+.balance-badge.fix {
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.15);
+}
+.balance-badge.adjust {
+    color: #94a3b8;
+    background: rgba(148, 163, 184, 0.15);
+}
+
+/* Role Badges */
+.role-badge {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: #94a3b8;
+    background: #1e2238;
+    border: 1px solid #33395c;
+    white-space: nowrap;
+}
+.role-badge.flex {
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+}
+.champ-header-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+    flex-wrap: wrap;
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   League In-Game Pick & Ban Phase Arena Styles
+   ════════════════════════════════════════════════════════════════════════ */
+
+@keyframes lol-pulse-blue {
+    0%, 100% {
+        box-shadow: 0 0 10px rgba(0, 180, 216, 0.4);
+        border-color: #00b4d8;
+    }
+    50% {
+        box-shadow: 0 0 22px rgba(0, 180, 216, 0.95);
+        border-color: #48cae4;
+    }
+}
+
+@keyframes lol-pulse-red {
+    0%, 100% {
+        box-shadow: 0 0 10px rgba(244, 63, 94, 0.4);
+        border-color: #f43f5e;
+    }
+    50% {
+        box-shadow: 0 0 22px rgba(244, 63, 94, 0.95);
+        border-color: #fb7185;
+    }
+}
+
+.lol-team-box {
+    background: #111322;
+    border: 1px solid #232742;
+    border-radius: 12px;
+    padding: 14px 16px;
+    box-sizing: border-box;
+    height: 100%;
+}
+.lol-team-box.blue {
+    border-top: 3px solid #00b4d8;
+    background: linear-gradient(180deg, rgba(0, 180, 216, 0.06) 0%, #111322 25%);
+}
+.lol-team-box.red {
+    border-top: 3px solid #f43f5e;
+    background: linear-gradient(180deg, rgba(244, 63, 94, 0.06) 0%, #111322 25%);
+}
+
+.lol-team-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #1f233a;
+}
+.lol-team-name {
+    font-size: 0.95rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+}
+.lol-team-name.blue { color: #00b4d8; }
+.lol-team-name.red { color: #f43f5e; }
+
+.lol-bans-section {
+    margin-bottom: 14px;
+}
+.lol-bans-title {
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #64748b;
+    font-weight: 700;
+    margin-bottom: 6px;
+}
+.lol-bans-track {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+}
+.lol-bans-divider {
+    width: 1px;
+    height: 28px;
+    background: #232742;
+    margin: 0 2px;
+    flex-shrink: 0;
+}
+
+.lol-ban-slot {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    border-radius: 6px;
+    background: #151829;
+    border: 1px solid #262a44;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+}
+.lol-ban-slot.active.blue {
+    animation: lol-pulse-blue 1.5s infinite;
+}
+.lol-ban-slot.active.red {
+    animation: lol-pulse-red 1.5s infinite;
+}
+.lol-ban-slot.filled {
+    border-color: #475569;
+}
+.lol-ban-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: grayscale(40%) contrast(1.1);
+}
+.lol-ban-strike {
+    position: absolute;
+    width: 140%;
+    height: 2px;
+    background: #f43f5e;
+    transform: rotate(-45deg);
+    box-shadow: 0 0 5px #f43f5e;
+    pointer-events: none;
+}
+.lol-ban-badge-txt {
+    font-size: 0.65rem;
+    font-weight: 700;
+    color: #475569;
+}
+
+.lol-pick-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.lol-pick-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    background: #151829;
+    border: 1px solid #232742;
+    min-height: 54px;
+    box-sizing: border-box;
+    transition: all 0.2s ease;
+}
+.lol-pick-card.blue {
+    border-left: 3px solid #00b4d8;
+}
+.lol-pick-card.red {
+    border-right: 3px solid #f43f5e;
+    flex-direction: row-reverse;
+    text-align: right;
+}
+.lol-pick-card.active.blue {
+    animation: lol-pulse-blue 1.5s infinite;
+    background: #172138;
+}
+.lol-pick-card.active.red {
+    animation: lol-pulse-red 1.5s infinite;
+    background: #281722;
+}
+.lol-pick-card.empty {
+    opacity: 0.65;
+    border-style: dashed;
+}
+.lol-pick-avatar {
+    width: 42px;
+    height: 42px;
+    border-radius: 6px;
+    object-fit: cover;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.4);
+    flex-shrink: 0;
+}
+.lol-pick-empty-avatar {
+    width: 42px;
+    height: 42px;
+    border-radius: 6px;
+    background: #1c2035;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #475569;
+    font-weight: 700;
+    font-size: 0.75rem;
+    flex-shrink: 0;
+}
+.lol-pick-details {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    overflow: hidden;
+    flex: 1;
+}
+.lol-pick-champ-name {
+    font-weight: 800;
+    font-size: 0.95rem;
+    color: #f8fafc;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.lol-pick-tag {
+    font-size: 0.68rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #64748b;
+}
+
+/* Center Stage */
+.lol-turn-banner {
+    background: linear-gradient(180deg, #16182c 0%, #0f111f 100%);
+    border: 1px solid #282d4c;
+    border-radius: 12px;
+    padding: 16px 20px;
+    text-align: center;
+    margin-bottom: 16px;
+    box-sizing: border-box;
+}
+.lol-turn-header {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: #94a3b8;
+    font-weight: 700;
+}
+.lol-turn-main {
+    font-size: 1.35rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    margin: 4px 0 8px 0;
+}
+.lol-snake-track {
+    display: flex;
+    gap: 3px;
+    height: 6px;
+    border-radius: 3px;
+    overflow: hidden;
+    background: #1c2035;
+    margin-top: 10px;
+}
+.lol-snake-seg {
+    flex: 1;
+    height: 100%;
+    background: #232742;
+    border-radius: 1px;
+}
+.lol-snake-seg.done {
+    background: #64748b;
+}
+.lol-snake-seg.current.blue {
+    background: #00b4d8;
+    box-shadow: 0 0 8px #00b4d8;
+}
+.lol-snake-seg.current.red {
+    background: #f43f5e;
+    box-shadow: 0 0 8px #f43f5e;
+}
+
+/* META Role Section */
+.meta-role-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 2px 10px 2px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid #24283b;
+}
+.meta-role-title {
+    font-size: 1.0rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: #c89b3c;
+    text-transform: uppercase;
+}
+.meta-role-subtitle {
+    font-size: 0.74rem;
+    color: #64748b;
+    font-weight: 600;
+}
+
+/* Enlarged Meta Stat Pills */
+.meta-stat-pills {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+    margin: 4px 0;
+}
+.meta-stat-pill {
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 4px;
+    letter-spacing: 0.02em;
+}
+.meta-stat-pill.presence {
+    background: rgba(122, 162, 247, 0.12);
+    color: #7aa2f7;
+    border: 1px solid rgba(122, 162, 247, 0.25);
+}
+.meta-stat-pill.winrate {
+    background: rgba(16, 185, 129, 0.12);
+    color: #10b981;
+    border: 1px solid rgba(16, 185, 129, 0.25);
+}
+.meta-stat-pills.large .meta-stat-pill {
+    font-size: 0.76rem;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 5px;
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   Draft Verdict & Team Composition Summary Styles
+   ════════════════════════════════════════════════════════════════════════ */
+
+.lol-verdict-container {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-top: 4px;
+}
+
+.lol-verdict-top-banner {
+    background: linear-gradient(180deg, #14172a 0%, #0d0f1c 100%);
+    border: 1px solid #252b47;
+    border-radius: 12px;
+    padding: 14px 18px;
+    box-sizing: border-box;
+}
+
+.lol-verdict-bar-labels {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+.lol-verdict-side-label {
+    font-size: 0.88rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+.lol-verdict-side-label.blue {
+    color: #00b4d8;
+}
+.lol-verdict-side-label.red {
+    color: #f43f5e;
+}
+
+.lol-verdict-favored-pill {
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 3px 10px;
+    border-radius: 12px;
+}
+.lol-verdict-favored-pill.blue {
+    background: rgba(0, 180, 216, 0.18);
+    color: #00b4d8;
+    border: 1px solid rgba(0, 180, 216, 0.45);
+    box-shadow: 0 0 10px rgba(0, 180, 216, 0.3);
+}
+.lol-verdict-favored-pill.red {
+    background: rgba(244, 63, 94, 0.18);
+    color: #f43f5e;
+    border: 1px solid rgba(244, 63, 94, 0.45);
+    box-shadow: 0 0 10px rgba(244, 63, 94, 0.3);
+}
+.lol-verdict-favored-pill.even {
+    background: rgba(200, 155, 60, 0.18);
+    color: #c89b3c;
+    border: 1px solid rgba(200, 155, 60, 0.45);
+}
+
+.lol-verdict-prob-bar {
+    display: flex;
+    height: 10px;
+    border-radius: 5px;
+    overflow: hidden;
+    background: #1c2035;
+    margin-bottom: 10px;
+}
+.lol-verdict-prob-blue {
+    background: linear-gradient(90deg, #0284c7 0%, #00b4d8 100%);
+    box-shadow: 0 0 10px rgba(0, 180, 216, 0.5);
+    transition: width 0.3s ease;
+}
+.lol-verdict-prob-red {
+    background: linear-gradient(90deg, #f43f5e 0%, #e11d48 100%);
+    box-shadow: 0 0 10px rgba(244, 63, 94, 0.5);
+    transition: width 0.3s ease;
+}
+
+.lol-verdict-summary {
+    font-size: 0.84rem;
+    color: #cbd5e1;
+    line-height: 1.45;
+    text-align: center;
+    padding-top: 2px;
+}
+
+.lol-verdict-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+
+.lol-verdict-team-card {
+    background: #111424;
+    border: 1px solid #232845;
+    border-radius: 10px;
+    padding: 12px 14px;
+    box-sizing: border-box;
+}
+.lol-verdict-team-card.blue {
+    border-left: 3px solid #00b4d8;
+}
+.lol-verdict-team-card.red {
+    border-left: 3px solid #f43f5e;
+}
+
+.lol-verdict-team-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 8px;
+    margin-bottom: 8px;
+    border-bottom: 1px solid #1c2038;
+}
+
+.lol-verdict-team-name {
+    font-size: 0.82rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+}
+
+.lol-verdict-stat-pills {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.lol-verdict-stat-pill {
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 4px;
+}
+.lol-verdict-stat-pill.wr {
+    background: rgba(16, 185, 129, 0.12);
+    color: #10b981;
+    border: 1px solid rgba(16, 185, 129, 0.3);
+}
+.lol-verdict-stat-pill.gd {
+    background: rgba(200, 155, 60, 0.12);
+    color: #c89b3c;
+    border: 1px solid rgba(200, 155, 60, 0.3);
+}
+
+.lol-verdict-subheading {
+    font-size: 0.68rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #64748b;
+    margin-top: 8px;
+    margin-bottom: 4px;
+}
+.lol-verdict-subheading.adv {
+    color: #10b981;
+}
+.lol-verdict-subheading.dis {
+    color: #f59e0b;
+}
+
+.lol-verdict-style-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+}
+
+.lol-verdict-style-tag {
+    font-size: 0.70rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: #1c223a;
+    color: #e2e8f0;
+    border: 1px solid #2d365c;
+    letter-spacing: 0.02em;
+}
+
+.lol-verdict-ul {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 6px 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.lol-verdict-li {
+    font-size: 0.74rem;
+    line-height: 1.35;
+    color: #94a3b8;
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+}
+
+.lol-verdict-bullet {
+    font-weight: 800;
+    font-size: 0.85rem;
+    line-height: 1;
+    flex-shrink: 0;
+}
+.lol-verdict-bullet.adv {
+    color: #10b981;
+}
+.lol-verdict-bullet.dis {
+    color: #f43f5e;
+}
