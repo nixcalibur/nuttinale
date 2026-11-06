@@ -48,3 +48,30 @@ def wiki_patch(patch: str | float | int) -> str:
 def patch_sort_key(patch: str | float | int) -> tuple[int, int]:
     """Returns sortable tuple (major, minor) for patch ordering."""
     return PatchVersion.from_raw(patch).sort_key()
+
+
+def patch_season(patch: str | float | int) -> int:
+    """Returns the integer season number (e.g. 15 for '15.24', 16 for '16.17'). Defaults to 16 on error."""
+    try:
+        return PatchVersion.from_raw(patch).major
+    except Exception:
+        return 16
+
+
+def season_label(season: int) -> str:
+    """Returns human-readable season label, e.g. 'Season 16 (2026)'."""
+    return f"Season {season} ({2010 + season})"
+
+
+def available_seasons(patches) -> list[tuple[int, str]]:
+    """Returns descending list of (season_int, season_label) from a collection of patches."""
+    found = set()
+    for p in patches:
+        if not p or str(p).lower() in ("all", "all patches"):
+            continue
+        try:
+            found.add(patch_season(p))
+        except Exception:
+            continue
+    seasons = sorted(found, reverse=True)
+    return [(s, season_label(s)) for s in seasons]

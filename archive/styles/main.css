@@ -1,4 +1,29 @@
-@import url('https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&display=swap');
+/* Hallmark · shape: app screen · genre: atmospheric · theme: brand · redesign: full
+ * paper: #0d0e1a · accent: #c89b3c · display: Sora · body: Sora
+ * nav: kept · signature: meta-role-overview · states: default, hover, focus, active
+ * axes: dark/grotesk-sans/warm · posture: Settled · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: S, elevated role card hierarchy and structured drawer context */
+@import url("./tokens.css");
+@import url("./base.css");
+@import url('https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&display=swap');
+
+:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focus-visible {
+    outline: 2px solid var(--color-focus, #7aa2f7) !important;
+    outline-offset: 2px !important;
+}
+
+button:active, [role="button"]:active {
+    transform: translateY(1px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}
 
 html, body, [class*="css"] {
     font-family: 'Sora', sans-serif;
@@ -111,10 +136,29 @@ nav.top-nav .nav-link:hover {
     margin-top: 8px;
 }
 .meta-grid-spacer {
-    height: 10px;
+    height: 8px;
+}
+.meta-row-divider {
+    height: 8px;
 }
 .meta-section-footer {
-    margin-bottom: 18px;
+    margin-bottom: 16px;
+}
+
+.meta-section-header {
+    margin-bottom: 8px;
+}
+.meta-main-title {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: #f8fafc;
+    margin: 0 0 4px 0;
+    letter-spacing: -0.01em;
+}
+.meta-main-desc {
+    font-size: 0.85rem;
+    color: #94a3b8;
+    margin: 0;
 }
 
 /* Champion icons & badges */
@@ -140,13 +184,16 @@ nav.top-nav .nav-link:hover {
     display: flex;
     align-items: center;
     gap: 8px;
-    margin: 4px 0;
+    height: 48px;
+    margin: 0 !important;
 }
 .brief-rank-num {
-    color: #94a3b8;
-    font-size: 0.9em;
-    font-weight: 700;
-    min-width: 14px;
+    color: #64748b;
+    font-size: 1.05rem;
+    font-weight: 800;
+    min-width: 18px;
+    text-align: center;
+    transition: color 0.15s ease;
 }
 
 /* Stat badges */
@@ -363,7 +410,7 @@ nav.top-nav .nav-link:hover {
     border: 1px solid #232742;
     min-height: 54px;
     box-sizing: border-box;
-    transition: all 0.2s ease;
+    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
 }
 .lol-pick-card.blue {
     border-left: 3px solid #00b4d8;
@@ -484,39 +531,106 @@ nav.top-nav .nav-link:hover {
 /* META Role Section */
 .meta-role-header {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     justify-content: space-between;
-    padding: 4px 2px 10px 2px;
+    padding: 8px 8px 12px 8px;
     margin-bottom: 12px;
     border-bottom: 1px solid #24283b;
 }
+.meta-role-title-group {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+}
 .meta-role-title {
-    font-size: 1.0rem;
-    font-weight: 800;
-    letter-spacing: 0.08em;
+    font-size: 1.15rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
     color: #c89b3c;
-    text-transform: uppercase;
+    text-transform: none;
 }
 .meta-role-subtitle {
-    font-size: 0.74rem;
+    font-size: 0.80rem;
     color: #64748b;
-    font-weight: 600;
+    font-weight: 500;
+}
+.meta-col-legend {
+    font-size: 0.72rem;
+    color: #64748b;
+    font-weight: 500;
+    text-transform: none;
+    letter-spacing: normal;
 }
 
-/* Enlarged Meta Stat Pills */
+/* Card-level hover lift & glow */
+[data-testid="stVerticalBlockBorderWrapper"]:has(.meta-role-header) {
+    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease !important;
+}
+[data-testid="stVerticalBlockBorderWrapper"]:has(.meta-role-header):hover {
+    transform: translateY(-2px) !important;
+    border-color: rgba(200, 155, 60, 0.45) !important;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4), 0 0 12px rgba(200, 155, 60, 0.2) !important;
+}
+
+/* Meta role card champion row styling & perfect vertical centering */
+[data-testid="stVerticalBlockBorderWrapper"]:has(.meta-role-header) [data-testid="stHorizontalBlock"] {
+    align-items: center !important;
+    min-height: 52px !important;
+    margin: 4px 0 !important;
+    padding: 4px 8px !important;
+    border-radius: 8px !important;
+    transition: background-color 0.18s ease, transform 0.18s ease, border-color 0.18s ease !important;
+    border: 1px solid transparent !important;
+}
+
+[data-testid="stVerticalBlockBorderWrapper"]:has(.meta-role-header) [data-testid="stHorizontalBlock"]:hover {
+    background: rgba(122, 162, 247, 0.08) !important;
+    border-color: rgba(200, 155, 60, 0.35) !important;
+    transform: translateX(4px) !important;
+}
+
+[data-testid="stVerticalBlockBorderWrapper"]:has(.meta-role-header) [data-testid="stHorizontalBlock"]:hover .champ-icon {
+    transform: scale(1.06) !important;
+    border-color: #c89b3c !important;
+    box-shadow: 0 0 10px rgba(200, 155, 60, 0.5) !important;
+}
+
+[data-testid="stVerticalBlockBorderWrapper"]:has(.meta-role-header) [data-testid="stHorizontalBlock"]:hover .brief-rank-num {
+    color: #c89b3c !important;
+}
+
+[data-testid="stVerticalBlockBorderWrapper"]:has(.meta-role-header) [data-testid="stHorizontalBlock"]:hover button[kind="tertiary"] p {
+    color: #f8fafc !important;
+    text-shadow: 0 0 8px rgba(200, 155, 60, 0.4) !important;
+}
+
+/* Zero out unwanted vertical margins inside champion rows so elements share the same center */
+[data-testid="stVerticalBlockBorderWrapper"]:has(.meta-role-header) [data-testid="element-container"],
+[data-testid="stVerticalBlockBorderWrapper"]:has(.meta-role-header) [data-testid="stMarkdownContainer"],
+[data-testid="stVerticalBlockBorderWrapper"]:has(.meta-role-header) [data-testid="stMarkdownContainer"] p,
+[data-testid="stVerticalBlockBorderWrapper"]:has(.meta-role-header) [data-testid="stButton"] {
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+/* Compact Meta Stat Pills */
 .meta-stat-pills {
     display: flex;
     align-items: center;
-    gap: 5px;
+    justify-content: flex-end;
+    gap: 8px;
+    height: 48px;
     flex-shrink: 0;
-    margin: 4px 0;
+    margin: 0 !important;
+    white-space: nowrap;
 }
 .meta-stat-pill {
-    font-size: 0.68rem;
+    font-size: 0.88rem;
     font-weight: 700;
-    padding: 2px 6px;
-    border-radius: 4px;
-    letter-spacing: 0.02em;
+    padding: 4px 8px;
+    border-radius: 6px;
+    letter-spacing: normal;
+    line-height: 1.1;
 }
 .meta-stat-pill.presence {
     background: rgba(122, 162, 247, 0.12);
@@ -528,11 +642,149 @@ nav.top-nav .nav-link:hover {
     color: #10b981;
     border: 1px solid rgba(16, 185, 129, 0.25);
 }
-.meta-stat-pills.large .meta-stat-pill {
-    font-size: 0.76rem;
-    font-weight: 700;
-    padding: 3px 8px;
-    border-radius: 5px;
+.meta-stat-pills.compact .meta-stat-pill {
+    font-size: 0.88rem;
+    padding: 4px 8px;
+}
+
+/* Why-Meta Drawer Components */
+.meta-drawer-shell {
+    padding: 4px;
+}
+.meta-drawer-context-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 12px 0 16px 0;
+}
+.meta-context-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #64748b;
+    text-transform: none;
+    letter-spacing: normal;
+}
+.meta-context-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 8px;
+    background: rgba(36, 40, 59, 0.7);
+    border: 1px solid #24283b;
+    border-radius: 6px;
+    font-size: 0.80rem;
+    font-weight: 500;
+    color: #c0caf5;
+}
+.meta-context-pill.priority {
+    background: rgba(200, 155, 60, 0.15);
+    border-color: rgba(200, 155, 60, 0.4);
+    color: #c89b3c;
+    font-weight: 600;
+}
+.meta-drawer-subhead {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: #e2e8f0;
+    margin: 16px 0 12px 0;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #24283b;
+}
+.meta-drawer-subhead-mini {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #94a3b8;
+    margin: 12px 0 8px 0;
+}
+.why-meta-bullet-card {
+    background: #141428;
+    border: 1px solid #24283b;
+    border-radius: 8px;
+    padding: 12px 16px;
+    margin-bottom: 8px;
+    font-size: 0.86rem;
+    line-height: 1.5;
+    color: #c0caf5;
+}
+.meta-patch-changes-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+.meta-patch-row {
+    background: #121224;
+    border: 1px solid #1e2238;
+    border-radius: 6px;
+    padding: 8px 12px;
+    font-size: 0.82rem;
+    line-height: 1.4;
+    color: #c0caf5;
+}
+.meta-counters-container {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+.meta-counter-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #121224;
+    border: 1px solid #1e2238;
+    border-radius: 6px;
+    padding: 8px 12px;
+}
+.meta-counter-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 4px;
+    border: 1px solid #2b304c;
+}
+.meta-counter-name {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #e2e8f0;
+    margin-left: 8px;
+    flex: 1;
+}
+.meta-counter-stat {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #f43f5e;
+}
+.meta-neutral-note {
+    font-size: 0.82rem;
+    color: #64748b;
+    margin-bottom: 12px;
+}
+
+/* Meta role cards - truncate button text gracefully and vertically center */
+[data-testid="column"] button[kind="tertiary"] {
+    text-align: left !important;
+    padding: 0 8px !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    justify-content: flex-start !important;
+    height: 48px !important;
+    display: flex !important;
+    align-items: center !important;
+    border: none !important;
+    background: transparent !important;
+    margin: 0 !important;
+}
+[data-testid="column"] button[kind="tertiary"] p {
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    font-size: 1.12rem !important;
+    font-weight: 700 !important;
+    color: #e2e8f0 !important;
+    line-height: 1 !important;
+    margin: 0 !important;
+    transition: color 0.15s ease, text-shadow 0.15s ease;
 }
 
 /* ════════════════════════════════════════════════════════════════════════
@@ -611,12 +863,12 @@ nav.top-nav .nav-link:hover {
 .lol-verdict-prob-blue {
     background: linear-gradient(90deg, #0284c7 0%, #00b4d8 100%);
     box-shadow: 0 0 10px rgba(0, 180, 216, 0.5);
-    transition: width 0.3s ease;
+    transition: opacity 0.3s ease;
 }
 .lol-verdict-prob-red {
     background: linear-gradient(90deg, #f43f5e 0%, #e11d48 100%);
     box-shadow: 0 0 10px rgba(244, 63, 94, 0.5);
-    transition: width 0.3s ease;
+    transition: opacity 0.3s ease;
 }
 
 .lol-verdict-summary {
@@ -750,3 +1002,278 @@ nav.top-nav .nav-link:hover {
 .lol-verdict-bullet.dis {
     color: #f43f5e;
 }
+
+/* ════════════════════════════════════════════════════════════════════════
+   Champion Scouting & Matchup Intelligence Styles
+   ════════════════════════════════════════════════════════════════════════ */
+
+.scout-hero-header {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 16px 20px;
+    background: linear-gradient(180deg, #16192c 0%, #0e111d 100%);
+    border: 1px solid #252b47;
+    border-radius: 12px;
+    margin-bottom: 18px;
+}
+.scout-hero-avatar {
+    width: 64px;
+    height: 64px;
+    border-radius: 10px;
+    border: 2px solid #c89b3c;
+    object-fit: cover;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+.scout-hero-fallback {
+    width: 64px;
+    height: 64px;
+    border-radius: 10px;
+    border: 2px solid #c89b3c;
+    background: #1c2035;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #94a3b8;
+    font-size: 1.4rem;
+    font-weight: 800;
+}
+.scout-hero-info {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.scout-hero-name {
+    font-size: 1.5rem;
+    font-weight: 800;
+    color: #f8fafc;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+.scout-hero-meta {
+    font-size: 0.8rem;
+    color: #94a3b8;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.scout-kpi-strip {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 18px;
+    flex-wrap: wrap;
+}
+.scout-kpi-card {
+    flex: 1;
+    min-width: 105px;
+    background: #131728;
+    border: 1px solid #232944;
+    border-radius: 8px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    transition: border-color 0.15s ease;
+}
+.scout-kpi-card:hover {
+    border-color: #3b82f6;
+}
+.scout-kpi-val {
+    font-size: 1.15rem;
+    font-weight: 800;
+    color: #f8fafc;
+    line-height: 1.2;
+    margin-bottom: 3px;
+}
+.scout-kpi-lbl {
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #64748b;
+}
+
+.scout-card {
+    background: #131728;
+    border: 1px solid #222944;
+    border-radius: 10px;
+    padding: 16px 18px;
+    height: 100%;
+    box-sizing: border-box;
+}
+.scout-card-title {
+    font-size: 0.85rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #c89b3c;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.scout-meters-box {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.scout-meter-row {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+.scout-meter-lbl-wrap {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+.scout-meter-name {
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: #cbd5e1;
+}
+.scout-meter-score {
+    font-size: 0.72rem;
+    font-weight: 800;
+}
+.scout-meter-track {
+    width: 100%;
+    height: 6px;
+    background: #1c223a;
+    border-radius: 3px;
+    overflow: hidden;
+}
+.scout-meter-fill {
+    height: 100%;
+    border-radius: 3px;
+    transition: opacity 0.3s ease;
+}
+
+.scout-matchup-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.scout-matchup-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    background: #181d33;
+    border: 1px solid #252e4d;
+    border-radius: 6px;
+    transition: transform 0.1s ease, border-color 0.15s ease;
+}
+.scout-matchup-card:hover {
+    border-color: #38bdf8;
+    transform: translateY(-1px);
+}
+.scout-matchup-champ {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.scout-matchup-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    border: 1px solid #334155;
+    object-fit: cover;
+}
+.scout-matchup-name {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: #e2e8f0;
+}
+.scout-matchup-stat {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.74rem;
+    font-weight: 700;
+}
+.scout-matchup-badge {
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 0.70rem;
+    font-weight: 800;
+}
+.scout-matchup-badge.pos {
+    background: rgba(16, 185, 129, 0.15);
+    color: #10b981;
+    border: 1px solid rgba(16, 185, 129, 0.3);
+}
+.scout-matchup-badge.neg {
+    background: rgba(244, 63, 94, 0.15);
+    color: #f43f5e;
+    border: 1px solid rgba(244, 63, 94, 0.3);
+}
+.scout-matchup-badge.neutral {
+    background: rgba(148, 163, 184, 0.15);
+    color: #94a3b8;
+    border: 1px solid rgba(148, 163, 184, 0.3);
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   Application Footer Styles
+   ════════════════════════════════════════════════════════════════════════ */
+
+footer.app-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-top: 48px;
+    padding: 20px 0 8px 0;
+    border-top: var(--rule-hair, 1px) solid var(--color-rule);
+}
+footer.app-footer .footer-left {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 16px;
+}
+footer.app-footer .footer-brand {
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--color-ink);
+    letter-spacing: -0.01em;
+}
+footer.app-footer .footer-accent {
+    color: var(--color-blue-team);
+    font-weight: 600;
+}
+footer.app-footer .footer-attribution {
+    font-size: 0.78rem;
+    color: var(--color-muted);
+}
+footer.app-footer .footer-links {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+}
+footer.app-footer .footer-link {
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--color-muted);
+    text-decoration: none;
+    transition: color 0.15s ease;
+}
+footer.app-footer .footer-link:hover {
+    color: var(--color-blue-team);
+}
+footer.app-footer .footer-season-tag {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--color-ink);
+    padding: 4px 8px;
+    border-radius: 4px;
+    border: var(--rule-hair, 1px) solid var(--color-rule);
+}
+

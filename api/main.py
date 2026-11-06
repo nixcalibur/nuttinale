@@ -1,0 +1,129 @@
+"""FastAPI application entrypoint for LoL Pro Intelligence."""
+from contextlib import asynccontextmanager
+from pathlib import Path
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+
+from api.state import app_state
+from api.schemas import (
+    FilterOptionsResponse,
+    RoleMetaResponse,
+    ChampionDetailResponse,
+    DraftEvaluateRequest,
+    DraftEvaluateResponse,
+    ChampionScoutResponse,
+    LeaderboardResponse,
+    DraftPresetsResponse,
+)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Eagerly initialize in-memory repositories and ML artifact at boot."""
+    app_state.initialize()
+    yield
+
+
+app = FastAPI(
+    title="LoL Pro Intelligence API",
+    description="High-performance telemetry, ML draft win probability, and analytical queries for professional League of Legends.",
+    version="1.0.0",
+    lifespan=lifespan,
+)
+
+# Enable CORS for local Vite development server
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.get("/api/v1/health")
+async def health():
+    return {
+        "status": "ok",
+        "seasons_loaded": len(app_state.seasons),
+        "pro_stats_rows": len(app_state.pro_all),
+        "drafts_rows": len(app_state.drafts),
+        "changes_rows": len(app_state.changes),
+        "champions_count": len(app_state.all_champions),
+    }
+
+
+@app.get("/api/v1/filters", response_model=FilterOptionsResponse)
+async def get_filters():
+    return app_state.get_filter_options()
+
+
+@app.get("/api/v1/meta", response_model=RoleMetaResponse)
+async def get_meta(
+    season: int = Query(16, description="Season number (e.g. 15 or 16)"),
+    league: str = Query("All Major", description="League filter"),
+    patch: str = Query("All Patches", description="Patch filter"),
+):
+    return app_state.get_role_meta(season=season, league=league, patch=patch)
+
+
+@app.get("/api/v1/meta/{champion}", response_model=ChampionDetailResponse)
+async def get_meta_champion_detail(
+    champion: str,
+    season: int = Query(16, description="Season number"),
+    league: str = Query("All Major", description="League filter"),
+    patch: str = Query("All Patches", description="Patch filter"),
+    role: str | None = Query(None, description="Primary role override"),
+):
+    return app_state.get_champion_detail(
+        champion=champion,
+        season=season,
+        league=league,
+        patch=patch,
+        role=role,
+    )
+
+
+@app.post("/api/v1/draft/evaluate", response_model=DraftEvaluateResponse)
+async def evaluate_draft(req: DraftEvaluateRequest):
+    return app_state.evaluate_draft(req)
+
+
+@app.get("/api/v1/draft/presets", response_model=DraftPresetsResponse)
+async def get_draft_presets(
+    season: int = Query(16, description="Season number (e.g. 15 or 16)"),
+):
+    return app_state.get_draft_presets(season=season)
+
+
+@app.get("/api/v1/scout/{champion}", response_model=ChampionScoutResponse)
+async def get_scout_champion(
+    champion: str,
+    season: int = Query(16, description="Season number"),
+):
+    return app_state.get_scout_detail(champion=champion, season=season)
+
+
+@app.get("/api/v1/leaderboard", response_model=LeaderboardResponse)
+async def get_leaderboard(
+    season: int = Query(16, description="Season number"),
+    patch: str = Query("All", description="Patch filter"),
+    role: str = Query("ALL", description="Role filter"),
+    search: str = Query("", description="Champion search text"),
+    limit: int = Query(60, ge=1, le=200, description="Max rows to return"),
+):
+    return app_state.get_leaderboard(
+        season=season,
+        patch=patch,
+        role=role,
+        search=search,
+        limit=limit,
+    )
+
+
+# Optional: Mount compiled frontend static build if present
+_FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+if _FRONTEND_DIST.exists():
+    app.mount("/", StaticFiles(directory=str(_FRONTEND_DIST), html=True), name="static")
+

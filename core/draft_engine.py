@@ -344,6 +344,10 @@ class DraftEngine:
         champ_roles: dict[str, tuple[str, ...]] | None = None,
         n: int = 5,
         show_presence: bool = True,
+        action: str = "pick",
+        side: str = "Blue",
+        ally_picks: list[str] | None = None,
+        enemy_picks: list[str] | None = None,
     ) -> list[tuple[str, float, str]]:
         pool = stats[~stats["champion"].isin(taken)].copy()
         if pool.empty:
@@ -360,55 +364,120 @@ class DraftEngine:
             if pool.empty:
                 return []
 
+        from core.matchup_engine import KNOWN_COUNTERS, KNOWN_SYNERGIES
+        from core.ml_engine import MLEngine
+
+        clean_allies = [a for a in (ally_picks or []) if a]
+        clean_enemies = [e for e in (enemy_picks or []) if e]
+
         use_fp = first_pick and first_pick_rate is not None and len(first_pick_rate)
         if use_fp:
-            pool["score"] = pool["champion"].map(first_pick_rate).fillna(0.0)
+            pool["base_score"] = pool["champion"].map(first_pick_rate).fillna(0.0)
             label = "first-pick rate"
         else:
-            pool["score"] = pool["presence"]
+            pool["base_score"] = pool["presence"]
             label = "presence"
 
-        top = pool.sort_values(["score", "champion"], ascending=[False, True]).head(n)
-        results = []
         has_wr = "winrate" in pool.columns
         has_games = "games_played" in pool.columns
         has_bans = "bans" in pool.columns
 
-        for r in top.itertuples():
+        scored_candidates = []
+        for r in pool.itertuples():
+            c_name = r.champion
+            base_s = float(getattr(r, "base_score", 0.0) or 0.0)
+            pres_val = float(getattr(r, "presence", 0.0) or 0.0)
             wr_val = getattr(r, "winrate", None) if has_wr else None
             games = int(getattr(r, "games_played", 0)) if has_games else 0
             bans = int(getattr(r, "bans", 0)) if has_bans else 0
 
+            score = base_s
+            dynamic_reasons = []
+
+            if action == "pick":
+                # 1. Counter bonus vs enemy picks
+                for ep in clean_enemies:
+                    if c_name in KNOWN_COUNTERS and ep in KNOWN_COUNTERS[c_name]:
+                        strength, lbl, _ = KNOWN_COUNTERS[c_name][ep]
+                        score += 0.20 * (strength / 3.0)
+                        dynamic_reasons.append(f"Counters {ep} ({lbl})")
+                    else:
+                        m = MLEngine.get_empirical_lane_matchup(c_name, ep, "mid") if MLEngine.is_available() else None
+                        if m and m.get("blue_champ") == c_name and m.get("blue_winrate", 0.5) >= 0.53:
+                            score += (m["blue_winrate"] - 0.50) * 0.5
+                            dynamic_reasons.append(f"Counters {ep} ({int(round(m['blue_winrate']*100))}% WR)")
+                    # Enemy counters candidate
+                    if ep in KNOWN_COUNTERS and c_name in KNOWN_COUNTERS[ep]:
+                        strength, _, _ = KNOWN_COUNTERS[ep][c_name]
+                        score -= 0.16 * (strength / 3.0)
+
+                # 2. Synergy bonus with ally picks
+                for ap in clean_allies:
+                    found_syn = next((s for s in KNOWN_SYNERGIES if {c_name, ap} == {s[0], s[1]}), None)
+                    if found_syn:
+                        score += 0.22
+                        dynamic_reasons.append(f"Duo synergy with {ap}")
+                    else:
+                        syn = MLEngine.get_empirical_synergy(c_name, ap) if MLEngine.is_available() else None
+                        if syn and syn.get("wr_lift", 0) >= 0.02:
+                            score += syn["wr_lift"] * 0.7
+                            dynamic_reasons.append(f"+{int(round(syn['wr_lift']*100))}% WR lift with {ap}")
+
+                # 3. Composition balance
+                if clean_allies and len(clean_allies) >= 2:
+                    ally_front = sum(TACTICAL_PROFILES.get(a, {}).get("frontline", 0) for a in clean_allies)
+                    c_front = TACTICAL_PROFILES.get(c_name, {}).get("frontline", 0)
+                    if ally_front == 0 and c_front >= 2:
+                        score += 0.14
+                        dynamic_reasons.append("Essential frontline")
+
+            elif action == "ban":
+                for ep in clean_enemies:
+                    found_syn = next((s for s in KNOWN_SYNERGIES if {c_name, ep} == {s[0], s[1]}), None)
+                    if found_syn:
+                        score += 0.22
+                        dynamic_reasons.append(f"Deny {ep} combo")
+                for ap in clean_allies:
+                    if c_name in KNOWN_COUNTERS and ap in KNOWN_COUNTERS[c_name]:
+                        score += 0.24
+                        dynamic_reasons.append(f"Protects {ap} matchup")
+
+            best_dyn = dynamic_reasons[0] if dynamic_reasons else None
             if show_presence:
-                reason = f"{r.score:.0%} {label}"
+                if use_fp:
+                    reason = f"{base_s:.0%} {label}"
+                elif best_dyn:
+                    reason = f"{best_dyn} · {pres_val:.0%} presence"
+                else:
+                    reason = f"{pres_val:.0%} presence"
                 if wr_val is not None and not pd.isna(wr_val):
                     reason = f"{reason} · {float(wr_val):.0%} WR"
             else:
                 parts = []
-                if use_fp:
-                    parts.append(f"{r.score:.0%} 1st pick")
-                    if wr_val is not None and not pd.isna(wr_val):
-                        parts.append(f"{float(wr_val):.0%} WR")
-                elif wr_val is not None and not pd.isna(wr_val):
+                if best_dyn:
+                    parts.append(best_dyn)
+                elif use_fp:
+                    parts.append(f"{base_s:.0%} 1st pick")
+                if wr_val is not None and not pd.isna(wr_val):
                     parts.append(f"{float(wr_val):.0%} WR")
-                    if games > 0:
+                    if games > 0 and not best_dyn:
                         parts.append(f"{games}g")
-                elif bans > 0:
+                elif bans > 0 and not best_dyn:
                     parts.append(f"{bans} bans")
-                else:
-                    parts.append(f"{r.score:.0%} presence")
-                reason = " · ".join(parts) if parts else f"{r.score:.0%} presence"
+                reason = " · ".join(parts) if parts else f"{pres_val:.0%} presence"
 
-            results.append((r.champion, float(r.score), reason))
-        return results
+            scored_candidates.append((c_name, score, reason))
+
+        scored_candidates.sort(key=lambda x: (x[1], x[0]), reverse=True)
+        return scored_candidates[:n]
 
     @classmethod
     def analyze_completed_draft(
         cls,
         blue_picks: list[str],
         red_picks: list[str],
-        stats_df: pd.DataFrame,
-        champ_roles: dict[str, tuple[str, ...]],
+        stats_df: pd.DataFrame | None = None,
+        champ_roles: dict[str, tuple[str, ...]] | None = None,
         blue_roles: dict[str, str] | None = None,
         red_roles: dict[str, str] | None = None,
     ) -> dict:
@@ -416,6 +485,7 @@ class DraftEngine:
         role-slot fitness penalties, active lane matchup counters, and dynamic win probability.
         """
         from core.matchup_engine import MatchupEngine, KNOWN_COUNTERS
+        champ_roles = champ_roles or {}
 
         def _get_champ_stats(champ: str) -> dict:
             if stats_df is not None and not stats_df.empty and "champion" in stats_df.columns:
@@ -495,36 +565,47 @@ class DraftEngine:
                 }
 
             # Severe Case 3B: Bot Carry malfunction (no sustained DPS)
-            if assigned_role == "ADC" and (dmg_type == "Tank" or "sup" in known) and dpm_val < 550:
+            if assigned_role == "ADC" and ("bot" not in known) and (dmg_type == "Tank" or "sup" in known or dpm_val < 580):
                 return {
                     "tier": 3,
                     "classification": "severe_carry_collapse",
-                    "wr_penalty": 0.11,
-                    "gd_penalty": -350.0,
-                    "dpm_mult": 0.40,
-                    "trait_mult": 0.40,
+                    "wr_penalty": 0.15,
+                    "gd_penalty": -420.0,
+                    "dpm_mult": 0.35,
+                    "trait_mult": 0.35,
                 }
 
             # Severe Case 3C: Solo lane malfunction (pure support placed TOP or MID)
-            if assigned_role in ("TOP", "MID") and "sup" in known and lane_prio <= 6 and side_lane <= 4:
+            if assigned_role in ("TOP", "MID") and ("sup" in known) and ("top" not in known and "mid" not in known):
                 return {
                     "tier": 3,
                     "classification": "severe_solo_collapse",
-                    "wr_penalty": 0.095,
-                    "gd_penalty": -380.0,
-                    "dpm_mult": 0.45,
-                    "trait_mult": 0.45,
+                    "wr_penalty": 0.14,
+                    "gd_penalty": -420.0,
+                    "dpm_mult": 0.40,
+                    "trait_mult": 0.40,
                 }
 
             # Severe Case 3D: Support malfunction (gold-starved hypercarry)
-            if assigned_role == "SUP" and ext_prof.get("pick_threat", 5) <= 6 and ext_prof.get("scaling", 5) >= 8 and dmg_type != "Tank":
+            if assigned_role == "SUP" and ("sup" not in known) and ext_prof.get("pick_threat", 5) <= 5 and dmg_type != "Tank":
                 return {
                     "tier": 3,
                     "classification": "severe_support_collapse",
-                    "wr_penalty": 0.085,
-                    "gd_penalty": -280.0,
+                    "wr_penalty": 0.12,
+                    "gd_penalty": -300.0,
                     "dpm_mult": 0.40,
                     "trait_mult": 0.40,
+                }
+
+            # Severe Case 3E: Marksman placed Top or Mid without solo capability
+            if assigned_role in ("TOP", "MID") and ("top" not in known and "mid" not in known) and ("bot" in known and "jng" not in known):
+                return {
+                    "tier": 3,
+                    "classification": "severe_offrole_mismatch",
+                    "wr_penalty": 0.12,
+                    "gd_penalty": -350.0,
+                    "dpm_mult": 0.50,
+                    "trait_mult": 0.50,
                 }
 
             # Tier 2: Viable off-meta flex (bruiser jungle, mage bot carry, assassin mid/top)
@@ -851,10 +932,51 @@ class DraftEngine:
             + (0.15 * synergy_diff)
             + (0.10 * lane_matchup_delta)
         )
-        # Scaled to 15% - 85% bounds so off-role troll drafts decisively flip favored side
-        raw_prob = 0.50 + (delta * 1.6)
-        blue_pct = int(round(min(max(raw_prob, 0.15), 0.85) * 100))
-        red_pct = 100 - blue_pct
+
+        # Check ML model prediction if available
+        ml_res = None
+        try:
+            from core.ml_engine import MLEngine
+            if MLEngine.is_available():
+                ml_res = MLEngine.predict_draft(b_map, r_map)
+        except Exception:
+            ml_res = None
+
+        # Direct troll composition & severe off-role penalty
+        b_severe = sum(1 for ce in b_eval["champ_evals"] if ce["fitness"]["tier"] == 3)
+        r_severe = sum(1 for ce in r_eval["champ_evals"] if ce["fitness"]["tier"] == 3)
+        b_tier2 = sum(1 for ce in b_eval["champ_evals"] if ce["fitness"]["tier"] == 2)
+        r_tier2 = sum(1 for ce in r_eval["champ_evals"] if ce["fitness"]["tier"] == 2)
+
+        b_struct_pen = 0.0
+        r_struct_pen = 0.0
+        if b_scores["frontline"] == 0 and r_scores["frontline"] >= 3:
+            b_struct_pen += 0.05
+        if r_scores["frontline"] == 0 and b_scores["frontline"] >= 3:
+            r_struct_pen += 0.05
+        if b_dpm < 480 and r_dpm >= 540:
+            b_struct_pen += 0.08
+        if r_dpm < 480 and b_dpm >= 540:
+            r_struct_pen += 0.08
+
+        troll_delta = (
+            (r_severe * 0.10 + r_tier2 * 0.035 + r_struct_pen)
+            - (b_severe * 0.10 + b_tier2 * 0.035 + b_struct_pen)
+        )
+
+        if ml_res is not None:
+            # ml_delta is difference from 50%
+            ml_delta = ml_res["raw_blue_prob"] - 0.50
+            # Blend statistical delta from current patch/league with ML historical baseline
+            combined_delta = (0.65 * delta) + (0.35 * ml_delta * 1.5)
+            raw_prob = 0.50 + (combined_delta * 1.6) + troll_delta
+            blue_pct = int(round(min(max(raw_prob, 0.15), 0.85) * 100))
+            red_pct = 100 - blue_pct
+        else:
+            # Scaled to 15% - 85% bounds so off-role troll drafts decisively flip favored side
+            raw_prob = 0.50 + (delta * 1.6) + troll_delta
+            blue_pct = int(round(min(max(raw_prob, 0.15), 0.85) * 100))
+            red_pct = 100 - blue_pct
 
         # Dynamic, context-aware verdict explanation
         has_severe_b = any(ce["fitness"]["tier"] == 3 for ce in b_eval["champ_evals"])
@@ -885,6 +1007,116 @@ class DraftEngine:
             "red_win_prob": red_pct,
             "favored_side": favored,
             "verdict_summary": reason,
+            "ml_analysis": ml_res,
+            "ml_attributions": ml_res["attributions"] if ml_res else {},
+            "ml_available": ml_res is not None,
+        }
+
+    @classmethod
+    def calculate_live_win_probability(
+        cls,
+        blue_picks: list[str],
+        red_picks: list[str],
+        stats_df: pd.DataFrame | None = None,
+        champ_roles: dict[str, tuple[str, ...]] | None = None,
+    ) -> dict:
+        """Calculates live mid-draft win probability during picks 1-9.
+        Reflects early champion power, counters, synergies, and off-role penalties.
+        """
+        champ_roles = champ_roles or {}
+        b_picks = [p for p in blue_picks if p]
+        r_picks = [p for p in red_picks if p]
+
+        if not b_picks and not r_picks:
+            return {
+                "blue": 0.50,
+                "red": 0.50,
+                "blue_win_prob": 50,
+                "red_win_prob": 50,
+                "favored_side": "Even",
+                "is_calibrated_ml": False,
+            }
+
+        def _stats(c: str) -> dict:
+            if stats_df is not None and not stats_df.empty and "champion" in stats_df.columns:
+                sub = stats_df[stats_df["champion"] == c]
+                if not sub.empty:
+                    row = sub.iloc[0]
+                    wr = float(row["winrate"]) if "winrate" in row and not pd.isna(row["winrate"]) else 0.50
+                    pres = float(row["presence"]) if "presence" in row and not pd.isna(row["presence"]) else 0.15
+                    gd = float(row["avg_gd15"]) if "avg_gd15" in row and not pd.isna(row["avg_gd15"]) else 0.0
+                    return {"wr": wr, "pres": pres, "gd": gd}
+            return {"wr": 0.50, "pres": 0.15, "gd": 0.0}
+
+        b_stat_list = [_stats(c) for c in b_picks]
+        r_stat_list = [_stats(c) for c in r_picks]
+
+        b_wr_avg = sum(s["wr"] for s in b_stat_list) / max(len(b_stat_list), 1)
+        r_wr_avg = sum(s["wr"] for s in r_stat_list) / max(len(r_stat_list), 1)
+        b_pres_avg = sum(s["pres"] for s in b_stat_list) / max(len(b_stat_list), 1)
+        r_pres_avg = sum(s["pres"] for s in r_stat_list) / max(len(r_stat_list), 1)
+        b_gd_tot = sum(s["gd"] for s in b_stat_list)
+        r_gd_tot = sum(s["gd"] for s in r_stat_list)
+
+        from core.matchup_engine import KNOWN_COUNTERS, KNOWN_SYNERGIES
+
+        matchup_delta = 0.0
+        for bc in b_picks:
+            for rc in r_picks:
+                if bc in KNOWN_COUNTERS and rc in KNOWN_COUNTERS[bc]:
+                    matchup_delta += 0.03 * KNOWN_COUNTERS[bc][rc][0]
+                if rc in KNOWN_COUNTERS and bc in KNOWN_COUNTERS[rc]:
+                    matchup_delta -= 0.03 * KNOWN_COUNTERS[rc][bc][0]
+
+        for i in range(len(b_picks)):
+            for j in range(i + 1, len(b_picks)):
+                if any({b_picks[i], b_picks[j]} == {s[0], s[1]} for s in KNOWN_SYNERGIES):
+                    matchup_delta += 0.02
+        for i in range(len(r_picks)):
+            for j in range(i + 1, len(r_picks)):
+                if any({r_picks[i], r_picks[j]} == {s[0], s[1]} for s in KNOWN_SYNERGIES):
+                    matchup_delta -= 0.02
+
+        def _role_clash_penalty(picks: list[str]) -> float:
+            pen = 0.0
+            role_counts: dict[str, int] = {}
+            for c in picks:
+                croles = champ_roles.get(c, ())
+                if len(croles) == 1:
+                    r = croles[0]
+                    role_counts[r] = role_counts.get(r, 0) + 1
+                    if role_counts[r] > 1:
+                        pen += 0.08 * (role_counts[r] - 1)
+            return pen
+
+        b_clash = _role_clash_penalty(b_picks)
+        r_clash = _role_clash_penalty(r_picks)
+
+        wr_delta = b_wr_avg - r_wr_avg
+        pres_delta = b_pres_avg - r_pres_avg
+        gd_delta = (b_gd_tot - r_gd_tot) / 1000.0
+
+        raw_delta = (
+            (0.40 * wr_delta)
+            + (0.25 * pres_delta)
+            + (0.15 * gd_delta)
+            + (0.20 * matchup_delta)
+            + (r_clash - b_clash)
+        )
+
+        prob = 0.50 + (raw_delta * 1.2)
+        clamped_b = float(min(max(prob, 0.20), 0.80))
+        b_pct = int(round(clamped_b * 100))
+        r_pct = 100 - b_pct
+        favored = "Blue" if b_pct >= 53 else ("Red" if r_pct >= 53 else "Even")
+
+        return {
+            "blue": clamped_b,
+            "red": 1.0 - clamped_b,
+            "blue_win_prob": b_pct,
+            "red_win_prob": r_pct,
+            "favored_side": favored,
+            "is_calibrated_ml": False,
         }
 
     @staticmethod
@@ -916,3 +1148,4 @@ duplicate_champions = DraftEngine.duplicate_champions
 first_pick_rates = DraftEngine.first_pick_rates
 suggest_next = DraftEngine.suggest_next
 analyze_completed_draft = DraftEngine.analyze_completed_draft
+calculate_live_win_probability = DraftEngine.calculate_live_win_probability

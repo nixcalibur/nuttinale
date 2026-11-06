@@ -507,6 +507,40 @@ class MatchupEngine:
         if champ in CHAMPION_EXTENDED_PROFILES:
             return dict(CHAMPION_EXTENDED_PROFILES[champ])
 
+        # Check empirical ML profile before falling back to generic default
+        try:
+            from core.ml_engine import MLEngine
+            emp = MLEngine.get_empirical_profile(champ)
+            if emp:
+                tags = ["pro_meta"]
+                if emp.get("frontline", 0) >= 6:
+                    tags.append("tank" if emp.get("frontline", 0) >= 8 else "bruiser")
+                if emp.get("poke", 0) >= 7:
+                    tags.append("poke")
+                if emp.get("side_lane", 0) >= 7:
+                    tags.append("split_push")
+                if emp.get("teamfight", 0) >= 8:
+                    tags.append("teamfight")
+                return {
+                    "early_game": emp["early_game"],
+                    "scaling": emp["scaling"],
+                    "lane_prio": emp["lane_prio"],
+                    "teamfight": emp["teamfight"],
+                    "poke": emp["poke"],
+                    "side_lane": emp["side_lane"],
+                    "pick_threat": emp["pick_threat"],
+                    "jg_clear_speed": emp["jg_clear_speed"],
+                    "jg_clear_time": emp["jg_clear_time"],
+                    "jg_early_prio": emp["jg_early_prio"],
+                    "obj_burn": emp["obj_burn"],
+                    "damage_type": emp["damage_type"],
+                    "tags": tags,
+                    "empirical_games": emp["games"],
+                    "empirical_wr": emp["adj_winrate"],
+                }
+        except Exception:
+            pass
+
         roles = champ_roles.get(champ, ())
         primary = roles[0] if roles else "mid"
 
@@ -721,6 +755,39 @@ class MatchupEngine:
                         "reason": f"{r_c} heavily outranges {b_c} in lane, allowing free harassment and minion wave control."
                     })
 
+        # Empirical pro counters from ML dataset
+        try:
+            from core.ml_engine import MLEngine
+            for b_node in blue_nodes:
+                for r_node in red_nodes:
+                    b_c, r_c = b_node["champion"], r_node["champion"]
+                    existing = any(
+                        (e["source"] == b_c and e["target"] == r_c) or (e["source"] == r_c and e["target"] == b_c)
+                        for e in counter_edges
+                    )
+                    if existing:
+                        continue
+                    m_emp = MLEngine.get_empirical_lane_matchup(b_c, r_c, b_node["role"])
+                    if m_emp and m_emp["games"] >= 5:
+                        if m_emp["blue_winrate"] >= 0.60 or m_emp["blue_mean_gd15"] >= 250:
+                            counter_edges.append({
+                                "source": b_c, "target": r_c, "favored_side": "Blue",
+                                "source_role": b_node["role"], "target_role": r_node["role"],
+                                "is_lane": b_node["role"] == r_node["role"], "strength": 2,
+                                "label": "Empirical Pro Edge",
+                                "reason": f"Holds a {m_emp['blue_winrate']:.0%} pro winrate and {m_emp['blue_mean_gd15']:+.0f} GD@15 across {m_emp['games']} pro matches.",
+                            })
+                        elif m_emp["blue_winrate"] <= 0.40 or m_emp["blue_mean_gd15"] <= -250:
+                            counter_edges.append({
+                                "source": r_c, "target": b_c, "favored_side": "Red",
+                                "source_role": r_node["role"], "target_role": b_node["role"],
+                                "is_lane": b_node["role"] == r_node["role"], "strength": 2,
+                                "label": "Empirical Pro Edge",
+                                "reason": f"Holds a {1.0 - m_emp['blue_winrate']:.0%} pro winrate and {-m_emp['blue_mean_gd15']:+.0f} GD@15 across {m_emp['games']} pro matches.",
+                            })
+        except Exception:
+            pass
+
         # ── 2. Team Synergy Edges ──
         synergy_edges = []
         for c1, c2, label, reason in KNOWN_SYNERGIES:
@@ -734,6 +801,29 @@ class MatchupEngine:
                     "champ_a": c1, "champ_b": c2, "side": "Red",
                     "label": label, "reason": reason,
                 })
+
+        # Empirical pro synergies from ML dataset
+        try:
+            from core.ml_engine import MLEngine
+            for nodes, side in [(blue_nodes, "Blue"), (red_nodes, "Red")]:
+                for i in range(len(nodes)):
+                    for j in range(i + 1, len(nodes)):
+                        c1, c2 = nodes[i]["champion"], nodes[j]["champion"]
+                        existing = any(
+                            (s["champ_a"] == c1 and s["champ_b"] == c2) or (s["champ_a"] == c2 and s["champ_b"] == c1)
+                            for s in synergy_edges
+                        )
+                        if existing:
+                            continue
+                        syn = MLEngine.get_empirical_synergy(c1, c2)
+                        if syn and syn["games"] >= 8 and syn["wr_lift"] >= 0.05:
+                            synergy_edges.append({
+                                "champ_a": c1, "champ_b": c2, "side": side,
+                                "label": "Empirical Duo Synergy",
+                                "reason": f"Pair records a {syn['winrate']:.0%} pro winrate (+{syn['wr_lift']*100:.1f}% lift) across {syn['games']} games.",
+                            })
+        except Exception:
+            pass
 
         # ── 3. Role-by-Role Matchups (TOP, JG, MID, ADC, SUP) ──
         lane_matchups = []
@@ -794,6 +884,14 @@ class MatchupEngine:
                 "early_desc": early_desc,
                 "mid_late_desc": mid_late_desc,
             }
+
+            try:
+                from core.ml_engine import MLEngine
+                m_emp = MLEngine.get_empirical_lane_matchup(b_c, r_c, r_name)
+                if m_emp and m_emp["games"] >= 3:
+                    matchup_item["empirical_record"] = f"{m_emp['games']} Pro Matches ({m_emp['blue_winrate']:.0%} Blue WR, {m_emp['blue_mean_gd15']:+.0f} GD@15)"
+            except Exception:
+                pass
 
             # Special metrics for Jungle
             if r_name == "JG":

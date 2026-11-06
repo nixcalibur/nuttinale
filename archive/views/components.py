@@ -1931,6 +1931,14 @@ class UIComponents:
         return ""
 
     @staticmethod
+    def render_footer_html() -> str:
+        """Returns the application footer from templates/footer.html."""
+        footer_path = _TEMPLATES_DIR / "footer.html"
+        if footer_path.exists():
+            return footer_path.read_text(encoding="utf-8")
+        return ""
+
+    @staticmethod
     def champion_icon_img_html(url: str | None, size: int = 38, alt: str = "") -> str:
         """Generates a champion icon image element."""
         if not url:
@@ -1955,12 +1963,12 @@ class UIComponents:
         )
 
     @classmethod
-    def brief_rank_icon_html(cls, rank: int, url: str | None, size: int = 42) -> str:
+    def brief_rank_icon_html(cls, rank: int, url: str | None, size: int = 46) -> str:
         """Renders the ranked number and champion icon in role meta lists."""
         img = cls.champion_icon_img_html(url, size)
         return (
             f'<div class="brief-rank-group">'
-            f'<span class="brief-rank-num">{rank}.</span>'
+            f'<span class="brief-rank-num">{rank}</span>'
             f'{img}'
             f'</div>'
         )
@@ -2087,11 +2095,11 @@ class UIComponents:
     def render_meta_stat_pills_html(presence: float, winrate: float) -> str:
         """Renders presence and winrate pills for Current META by Role."""
         pres_str = f"{presence:.0%}"
-        wr_str = f"{winrate:.0%} WR"
+        wr_str = f"{winrate:.0%}"
         return (
-            f'<div class="meta-stat-pills large">'
-            f'<span class="meta-stat-pill presence" title="Presence">{pres_str}</span>'
-            f'<span class="meta-stat-pill winrate" title="Winrate">{wr_str}</span>'
+            f'<div class="meta-stat-pills compact">'
+            f'<span class="meta-stat-pill presence" title="Presence: {presence:.1%}">{pres_str}</span>'
+            f'<span class="meta-stat-pill winrate" title="Winrate: {winrate:.1%}">{wr_str}</span>'
             f'</div>'
         )
 
@@ -2372,3 +2380,38 @@ class UIComponents:
             f'</div>'
             f'</div>'
         )
+
+    @staticmethod
+    def render_kpi_strip_html(metrics: list[tuple[str, str, str | None]]) -> str:
+        """Renders an esports telemetry badge strip."""
+        cards = []
+        for label, val, color in metrics:
+            color_style = f' style="color: {color};"' if color and color.startswith("#") else ""
+            cls_extra = f" {color}" if color and not color.startswith("#") else ""
+            cards.append(
+                f'<div class="scout-kpi-card{cls_extra}">'
+                f'<span class="scout-kpi-val"{color_style}>{escape(val)}</span>'
+                f'<span class="scout-kpi-lbl">{escape(label)}</span>'
+                f'</div>'
+            )
+        return f'<div class="scout-kpi-strip">{"".join(cards)}</div>'
+
+    @staticmethod
+    def render_ratings_bars_html(ratings: list[tuple[str, str, int]]) -> str:
+        """Renders 1-10 rating meters for champion scouting."""
+        rows = []
+        for _, name, score in ratings:
+            pct = int(min(max(score, 1), 10) * 10)
+            fill_color = "#10b981" if score >= 8 else ("#38bdf8" if score >= 6 else ("#c89b3c" if score >= 4 else "#f43f5e"))
+            rows.append(
+                f'<div class="scout-meter-row">'
+                f'<div class="scout-meter-lbl-wrap">'
+                f'<span class="scout-meter-name">{escape(name)}</span>'
+                f'<span class="scout-meter-score" style="color: {fill_color};">{score}/10</span>'
+                f'</div>'
+                f'<div class="scout-meter-track">'
+                f'<div class="scout-meter-fill" style="width: {pct}%; background: {fill_color};"></div>'
+                f'</div>'
+                f'</div>'
+            )
+        return f'<div class="scout-meters-box">{"".join(rows)}</div>'

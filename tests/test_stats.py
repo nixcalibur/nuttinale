@@ -37,6 +37,17 @@ class CollapseStatsTests(unittest.TestCase):
         self.assertAlmostEqual(r["ban_rate"], 0.20)
         self.assertAlmostEqual(r["winrate"], 26 / 50)
 
+    def test_collapse_stats_multi_patch_single_league(self):
+        df = pd.DataFrame([
+            _row(champion="Azir", patch="16.15", league="LCK", games_played=10, wins=6, bans=10, total_games=20),
+            _row(champion="Azir", patch="16.16", league="LCK", games_played=40, wins=20, bans=10, total_games=80),
+        ])
+        out = collapse_stats(df)
+        self.assertEqual(len(out), 1)
+        r = out.iloc[0]
+        self.assertAlmostEqual(r["presence"], 0.70)
+        self.assertAlmostEqual(r["winrate"], 26 / 50)
+
 
 class RatesTests(unittest.TestCase):
     def test_pick_rate_is_games_over_total(self):
@@ -115,6 +126,23 @@ class RoleMetaTests(unittest.TestCase):
         top_champ_names = [c["champion"] for c in top_meta["champions"]]
         self.assertEqual(top_champ_names[0], "Sion")
         self.assertEqual(top_champ_names[1], "K'Sante")
+
+    def test_generate_role_meta_all_patches(self):
+        rows = []
+        for c, roles in self.champ_roles.items():
+            rows.append(_row(champion=c, patch="16.15", presence=0.4, winrate=0.50, games_played=10, wins=5, bans=3, total_games=20))
+            rows.append(_row(champion=c, patch="16.16", presence=0.6, winrate=0.60, games_played=10, wins=6, bans=7, total_games=20))
+        df = pd.DataFrame(rows)
+
+        metas = generate_role_meta(df, self.champ_roles, patch="All Patches", min_champs=5)
+        self.assertEqual(len(metas), 5)
+        for m in metas:
+            self.assertGreaterEqual(len(m["champions"]), 5)
+            for cdata in m["champions"]:
+                # Combined total_games = 40, total (games + bans) = 26 -> presence = 26/40 = 0.65
+                self.assertAlmostEqual(cdata["presence"], (10 + 3 + 10 + 7) / 40)
+                # Combined wins = 11, games = 20 -> winrate = 11/20 = 0.55
+                self.assertAlmostEqual(cdata["winrate"], 11 / 20)
 
 
 if __name__ == "__main__":

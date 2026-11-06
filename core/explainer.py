@@ -23,13 +23,15 @@ class ChampionExplainer:
         drafts_df: pd.DataFrame | None,
         changes_df: pd.DataFrame | None,
     ) -> list[str]:
-        patch = canonical_patch(patch)
+        is_all_patches = patch and str(patch).lower() in ("all", "all patches")
+        if not is_all_patches:
+            patch = canonical_patch(patch)
         if stats_df is None or stats_df.empty:
             return []
         df = stats_df[stats_df["champion"] == champ]
         if df.empty:
             return []
-        if "patch" in df.columns:
+        if "patch" in df.columns and not is_all_patches:
             df = df[df["patch"].map(canonical_patch) == patch]
         if league and "league" in df.columns:
             df = df[df["league"] == league]
@@ -39,16 +41,20 @@ class ChampionExplainer:
             return []
 
         presence = float(df["presence"].iloc[0] if "presence" in df.columns else df["presence"].mean())
-        bullets = [f"{presence:.0%} presence on patch {patch}"]
+        if is_all_patches:
+            bullets = [f"{presence:.0%} overall season presence"]
+        else:
+            bullets = [f"{presence:.0%} presence on patch {patch}"]
 
         if "pick_rate" in df.columns and "ban_rate" in df.columns:
             pick = float(df["pick_rate"].iloc[0])
             ban = float(df["ban_rate"].iloc[0])
             bullets.append(f"{pick:.0%} pick / {ban:.0%} ban")
 
-        delta = cls._presence_delta(champ, patch, league, stats_df, presence)
-        if delta:
-            bullets.append(delta)
+        if not is_all_patches:
+            delta = cls._presence_delta(champ, patch, league, stats_df, presence)
+            if delta:
+                bullets.append(delta)
 
         fp = cls._first_pick_bullet(champ, patch, league, drafts_df)
         if fp:
@@ -69,13 +75,15 @@ class ChampionExplainer:
         champ_roles: dict[str, tuple[str, ...]] | None = None,
     ) -> list[str]:
         """Generates 2-3 clear, scannable strength/context bullets for draft cards."""
-        patch = canonical_patch(patch)
+        is_all_patches = patch and str(patch).lower() in ("all", "all patches")
+        if not is_all_patches:
+            patch = canonical_patch(patch)
         if stats_df is None or stats_df.empty:
             return []
         df = stats_df[stats_df["champion"] == champ]
         if df.empty:
             return []
-        if "patch" in df.columns:
+        if "patch" in df.columns and not is_all_patches:
             df = df[df["patch"].map(canonical_patch) == patch]
         if league and "league" in df.columns:
             df = df[df["league"] == league]
@@ -133,8 +141,14 @@ class ChampionExplainer:
         champ_roles: dict[str, tuple[str, ...]] | None = None,
     ) -> list[str]:
         """Synthesizes deduplicated priority and in-game performance explanations for the Role Meta drawer."""
-        stats_collapsed = collapse_stats(stats_df[stats_df["patch"] == patch]) if not stats_df.empty else stats_df
-        drafts_filtered = drafts_df[drafts_df["patch"] == patch] if (drafts_df is not None and not drafts_df.empty) else drafts_df
+        is_all_patches = patch and str(patch).lower() in ("all", "all patches")
+        if is_all_patches:
+            stats_collapsed = collapse_stats(stats_df) if not stats_df.empty else stats_df
+            drafts_filtered = drafts_df
+        else:
+            p_can = canonical_patch(patch)
+            stats_collapsed = collapse_stats(stats_df[stats_df["patch"].map(canonical_patch) == p_can]) if not stats_df.empty else stats_df
+            drafts_filtered = drafts_df[drafts_df["patch"].map(canonical_patch) == p_can] if (drafts_df is not None and not drafts_df.empty) else drafts_df
         
         bullets_prio = cls.explain_priority(champ, patch, league, stats_df, drafts_df, changes_df)
         bullets_rec = cls.draft_recommendation_reasons(champ, patch, league, stats_collapsed, drafts_filtered, changes_df, champ_roles)
@@ -150,6 +164,8 @@ class ChampionExplainer:
 
     @classmethod
     def _presence_delta(cls, champ: str, patch: str, league: str | None, stats: pd.DataFrame, presence: float) -> str | None:
+        if str(patch).lower() in ("all", "all patches"):
+            return None
         patches = sorted(stats["patch"].unique(), key=patch_sort_key)
         if patch not in patches:
             return None
@@ -177,9 +193,10 @@ class ChampionExplainer:
             return None
         if "pick1" not in drafts_df.columns or "firstPick" not in drafts_df.columns:
             return None
+        is_all_patches = patch and str(patch).lower() in ("all", "all patches")
         d = drafts_df
-        if "patch" in d.columns:
-            d = d[d["patch"].map(canonical_patch) == patch]
+        if "patch" in d.columns and not is_all_patches:
+            d = d[d["patch"].map(canonical_patch) == canonical_patch(patch)]
         if league and "league" in d.columns:
             d = d[d["league"] == league]
         rates = first_pick_rates(d)
@@ -188,7 +205,8 @@ class ChampionExplainer:
         rate = float(rates[champ])
         if rate < _FIRST_PICK_MIN:
             return None
-        return f"{rate:.0%} of first-picks this patch"
+        suffix = "overall this season" if is_all_patches else "this patch"
+        return f"{rate:.0%} of first-picks {suffix}"
 
     @classmethod
     def _patch_note_bullets(cls, champ: str, patch: str, changes_df: pd.DataFrame | None) -> list[str]:
@@ -201,7 +219,9 @@ class ChampionExplainer:
             return []
         c["patch"] = c["patch"].map(canonical_patch)
         c = c[c["champion"] == champ]
-        c = c[c["patch"].map(patch_sort_key) <= patch_sort_key(patch)]
+        is_all_patches = patch and str(patch).lower() in ("all", "all patches")
+        if not is_all_patches:
+            c = c[c["patch"].map(patch_sort_key) <= patch_sort_key(patch)]
         if c.empty:
             return []
         latest = max(c["patch"].unique(), key=patch_sort_key)

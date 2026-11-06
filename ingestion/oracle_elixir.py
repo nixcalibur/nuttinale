@@ -150,27 +150,51 @@ class OracleElixirProcessor:
 
         return merged.sort_values(["patch", "presence"], ascending=[True, False])
 
+    @classmethod
+    def load_multiple_csvs(cls, csv_paths: list[str]) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+        """Loads and concatenates player rows, bans, and drafts across multiple Oracle's Elixir CSVs."""
+        all_players = []
+        all_bans = []
+        all_drafts = []
+        for path in csv_paths:
+            p, b = cls.load_data(path)
+            d = cls.load_drafts(path)
+            all_players.append(p)
+            all_bans.append(b)
+            all_drafts.append(d)
+
+        merged_players = pd.concat(all_players, ignore_index=True).drop_duplicates(
+            subset=["gameid", "side", "position", "champion"]
+        )
+        merged_bans = pd.concat(all_bans, ignore_index=True).drop_duplicates(
+            subset=["gameid", "patch", "league", "champion"]
+        )
+        merged_drafts = pd.concat(all_drafts, ignore_index=True).drop_duplicates(
+            subset=["gameid", "side"]
+        )
+        return merged_players, merged_bans, merged_drafts
+
 
 load_data = OracleElixirProcessor.load_data
 load_drafts = OracleElixirProcessor.load_drafts
 compute_champion_roles = OracleElixirProcessor.compute_champion_roles
 champion_pro_summary = OracleElixirProcessor.champion_pro_summary
+load_multiple_csvs = OracleElixirProcessor.load_multiple_csvs
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--csv", required=True, help="Path to Oracle's Elixir season CSV")
+    parser.add_argument("--csv", nargs="+", required=True, help="Path(s) to Oracle's Elixir season CSV(s)")
     parser.add_argument("--out", default="pro_champion_stats.csv")
     parser.add_argument("--drafts-out", default="pro_drafts.csv")
     args = parser.parse_args()
 
-    player_rows, bans = load_data(args.csv)
-    print(f"Loaded {len(player_rows)} player rows and {len(bans)} bans across {player_rows['gameid'].nunique()} games")
+    player_rows, bans, drafts = OracleElixirProcessor.load_multiple_csvs(args.csv)
+    print(f"Loaded {len(player_rows)} player rows, {len(bans)} bans, and {len(drafts)} drafts across {player_rows['gameid'].nunique()} games")
 
     summary = champion_pro_summary(player_rows, bans)
     summary.to_csv(args.out, index=False)
     print(f"Wrote pro stats to {args.out}")
 
-    drafts = load_drafts(args.csv)
     drafts.to_csv(args.drafts_out, index=False)
     print(f"Wrote {len(drafts)} draft rows to {args.drafts_out}")

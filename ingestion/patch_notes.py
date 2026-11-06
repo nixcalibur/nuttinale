@@ -36,7 +36,7 @@ def fetch_patch_notes(patch: str) -> str:
     page = f"V{wiki_patch(raw)}"
     r = requests.get(
         API,
-        params={"action": "parse", "page": page, "format": "json", "prop": "wikitext"},
+        params={"action": "parse", "page": page, "format": "json", "prop": "wikitext", "redirects": 1},
         headers=_HEADERS,
         timeout=20,
     )
@@ -44,7 +44,22 @@ def fetch_patch_notes(patch: str) -> str:
     data = r.json()
     if "parse" not in data:
         raise ValueError(f"Wiki page '{page}' not found")
-    return data["parse"]["wikitext"]["*"]
+    wikitext = data["parse"]["wikitext"]["*"]
+    # Fallback manual redirect resolution if API redirects parameter didn't catch it
+    m_redir = re.match(r"#REDIRECT\s*\[\[([^\]]+)\]\]", wikitext.strip(), re.I)
+    if m_redir:
+        target = m_redir.group(1).strip()
+        r2 = requests.get(
+            API,
+            params={"action": "parse", "page": target, "format": "json", "prop": "wikitext"},
+            headers=_HEADERS,
+            timeout=20,
+        )
+        r2.raise_for_status()
+        d2 = r2.json()
+        if "parse" in d2:
+            return d2["parse"]["wikitext"]["*"]
+    return wikitext
 
 
 def clean_line(line: str) -> str:
@@ -165,14 +180,17 @@ def main():
     ap.add_argument(
         "--year",
         type=int,
-        help="Ingest all numbered wiki patches for a calendar year (e.g. 2025 -> V25.01..)",
+        nargs="+",
+        help="Ingest all numbered wiki patches for calendar years (e.g. --year 2025 2026)",
     )
     ap.add_argument("--out", default="patch_changes.csv")
     args = ap.parse_args()
 
     patches = list(args.patches or [])
     if args.year:
-        patches = list(dict.fromkeys([*patches, *list_wiki_patches_for_year(args.year)]))
+        years = args.year if isinstance(args.year, list) else [args.year]
+        for y in years:
+            patches = list(dict.fromkeys([*patches, *list_wiki_patches_for_year(y)]))
     if args.from_pro_csv:
         pro = pd.read_csv(args.from_pro_csv, usecols=["patch"])
         from_pro = sorted({canonical_patch(p) for p in pro["patch"]}, key=lambda p: tuple(map(int, p.split("."))))

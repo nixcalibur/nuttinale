@@ -2,7 +2,7 @@
 import pandas as pd
 import streamlit as st
 
-from core.patches import patch_sort_key
+from core.patches import canonical_patch, patch_sort_key, patch_season, available_seasons
 from core.stats import StatsAnalyzer
 from core.draft_engine import (
     ALL_ROLES,
@@ -23,6 +23,21 @@ class DraftArenaView:
     def __init__(self, repo: StatsRepository, ddragon: DataDragonClient):
         self.repo = repo
         self.ddragon = ddragon
+
+    def _get_season_patches(self, pro_df: pd.DataFrame, season_int: int | None = None) -> list[str]:
+        fn = getattr(self.repo, "get_season_patches", None)
+        if callable(fn):
+            return fn(pro_df, season_int)
+        try:
+            from data.repository import StatsRepository
+            fresh_repo = StatsRepository()
+            fn_fresh = getattr(fresh_repo, "get_season_patches", None)
+            if callable(fn_fresh):
+                return fn_fresh(pro_df, season_int)
+        except Exception:
+            pass
+        subset = pro_df if season_int is None else pro_df[pro_df["patch"].map(patch_season) == season_int]
+        return sorted(subset["patch"].dropna().map(canonical_patch).unique(), key=patch_sort_key, reverse=True)
 
     @staticmethod
     def _init_session_state() -> None:
@@ -64,18 +79,74 @@ class DraftArenaView:
 
         self._init_session_state()
 
-        common_patches = set(drafts["patch"].unique()).intersection(pro_all["patch"].unique())
-        patches = sorted(common_patches or drafts["patch"].unique(), key=patch_sort_key, reverse=True)
-        champs = sorted(pro_all["champion"].dropna().unique())
+        avail_seasons = available_seasons(pro_all["patch"].dropna().unique())
+        season_labels = [s[1] for s in avail_seasons] if avail_seasons else ["All Seasons"]
+
+        if "draft_season" not in st.session_state and season_labels:
+            st.session_state["draft_season"] = season_labels[0]
+
+        curr_s_label = st.session_state.get("draft_season", season_labels[0] if season_labels else "")
+        sel_s_int = next((s[0] for s in avail_seasons if s[1] == curr_s_label), None)
+        if sel_s_int is not None:
+            season_pro = pro_all[pro_all["patch"].map(patch_season) == sel_s_int].copy()
+            season_drafts = drafts[drafts["patch"].map(patch_season) == sel_s_int].copy()
+        else:
+            season_pro = pro_all.copy()
+            season_drafts = drafts.copy()
+
+        season_patches = self._get_season_patches(season_pro, sel_s_int)
+        patch_options = ["All Patches"] + season_patches
+
+        def _on_draft_season_change():
+            new_s_label = st.session_state.get("draft_season")
+            new_s_int = next((s[0] for s in avail_seasons if s[1] == new_s_label), None)
+            s_p = self._get_season_patches(pro_all, new_s_int)
+            st.session_state["draft_patch"] = s_p[0] if s_p else "All Patches"
+
+        curr_d_patch = st.session_state.get("draft_patch")
+        if curr_d_patch not in patch_options:
+            st.session_state["draft_patch"] = season_patches[0] if season_patches else "All Patches"
+
+        champs = sorted(season_pro["champion"].dropna().unique())
 
         # ── Top Toolbar ──
-        c1, c2, c3 = st.columns([2, 2, 1.2], vertical_alignment="bottom")
-        with c1:
-            d_patch = st.selectbox("Patch", patches, key="draft_patch")
-        with c2:
+        c_season, c_patch, c_league, c_reset = st.columns([1.5, 1.3, 1.4, 1.0], vertical_alignment="bottom")
+        with c_season:
+            d_season = st.selectbox("Season", season_labels, key="draft_season", on_change=_on_draft_season_change)
+        with c_patch:
+            d_patch = st.selectbox("Patch", patch_options, key="draft_patch")
+        with c_league:
             d_league = st.selectbox("League", ["All Major"] + MAJOR_LEAGUES, key="draft_league")
-        with c3:
+        with c_reset:
             st.button("Reset Draft", on_click=self.reset_draft_slots, type="secondary", width="stretch")
+
+        def _get_draft_subsets():
+            if d_patch == "All Patches":
+                st_df = season_pro.copy()
+                dr_df = season_drafts.copy()
+            else:
+                st_df = season_pro[season_pro["patch"] == d_patch].copy()
+                dr_df = season_drafts[season_drafts["patch"] == d_patch].copy()
+                if st_df.empty:
+                    st_df = season_pro.copy()
+                if dr_df.empty:
+                    dr_df = season_drafts.copy()
+            if d_league != "All Major":
+                st_sub = st_df[st_df["league"] == d_league]
+                dr_sub = dr_df[dr_df["league"] == d_league]
+                if not st_sub.empty:
+                    st_df = st_sub
+                if not dr_sub.empty:
+                    dr_df = dr_sub
+            else:
+                major_st = st_df[st_df["league"].isin(MAJOR_LEAGUES)]
+                if not major_st.empty:
+                    st_df = major_st
+                major_dr = dr_df[dr_df["league"].isin(MAJOR_LEAGUES)]
+                if not major_dr.empty:
+                    dr_df = major_dr
+                st_df = StatsAnalyzer.collapse_stats(st_df)
+            return st_df, dr_df
 
         first = "Blue"
         all_taken = {st.session_state.get(k) for k in DRAFT_KEYS if st.session_state.get(k)}
@@ -220,11 +291,7 @@ class DraftArenaView:
         # ── Center: Stage Command, Turn Tracker & Recommendations ──
         with col_center:
             if turn_info["complete"]:
-                stats = pro_all[pro_all["patch"] == d_patch]
-                if d_league != "All Major":
-                    stats = stats[stats["league"] == d_league]
-                else:
-                    stats = StatsAnalyzer.collapse_stats(stats)
+                stats, dsub = _get_draft_subsets()
 
                 blue_picks_list = [blue.get(f"pick{i}") for i in range(1, 6) if blue.get(f"pick{i}")]
                 red_picks_list = [red.get(f"pick{i}") for i in range(1, 6) if red.get(f"pick{i}")]
@@ -272,14 +339,7 @@ class DraftArenaView:
                 )
 
                 # Recommendations for active turn
-                stats = pro_all[pro_all["patch"] == d_patch]
-                if d_league != "All Major":
-                    stats = stats[stats["league"] == d_league]
-                else:
-                    stats = StatsAnalyzer.collapse_stats(stats)
-                dsub = drafts[drafts["patch"] == d_patch]
-                if d_league != "All Major":
-                    dsub = dsub[dsub["league"] == d_league]
+                stats, dsub = _get_draft_subsets()
                 is_fp = active_action == "pick" and active_side == first and active_n == 1
 
                 open_roles = DraftEngine.target_open_roles(active_action, active_side, blue, red, champ_roles)
@@ -331,14 +391,7 @@ class DraftArenaView:
         red_picks_list = [red.get(f"pick{i}") for i in range(1, 6) if red.get(f"pick{i}")]
 
         if blue_picks_list and red_picks_list:
-            stats = pro_all[pro_all["patch"] == d_patch]
-            if d_league != "All Major":
-                stats = stats[stats["league"] == d_league]
-            else:
-                stats = StatsAnalyzer.collapse_stats(stats)
-            dsub = drafts[drafts["patch"] == d_patch]
-            if d_league != "All Major":
-                dsub = dsub[dsub["league"] == d_league]
+            stats, dsub = _get_draft_subsets()
 
             stored_blue = st.session_state.get("blue_role_order", [])
             stored_red = st.session_state.get("red_role_order", [])

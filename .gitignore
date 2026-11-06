@@ -26,6 +26,7 @@ htmlcov/
 .jev_usability_cache.json
 .agents/
 .impeccable/
+.hallmark/
 PRODUCT.md
 PRODUCT.MD
 
@@ -38,3 +39,10 @@ PRODUCT.MD
 Thumbs.db
 .idea/
 .vscode/
+
+# Node / Frontend build artifacts
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+node_modules/
+dist/

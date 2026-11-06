@@ -4,7 +4,7 @@ import pandas as pd
 from core.patches import canonical_patch, patch_sort_key
 
 _SUM_COLS = ["games_played", "wins", "bans", "total_games"]
-_MEAN_COLS = ["avg_dpm", "avg_gd15"]
+_MEAN_COLS = ["avg_dpm", "avg_gd15", "kda"]
 
 ROLE_META_ORDER = (
     ("top", "TOP"),
@@ -20,8 +20,8 @@ class StatsAnalyzer:
 
     @staticmethod
     def collapse_stats(d: pd.DataFrame) -> pd.DataFrame:
-        """Collapses multi-league stats into weighted aggregates per champion."""
-        if d.empty or "league" not in d.columns or d["league"].nunique() <= 1:
+        """Collapses multi-league or multi-patch stats into weighted aggregates per champion."""
+        if d.empty or "champion" not in d.columns or not d["champion"].duplicated().any():
             return d
         agg = {c: (c, "sum") for c in _SUM_COLS if c in d.columns}
         agg.update({c: (c, "mean") for c in _MEAN_COLS if c in d.columns})
@@ -60,17 +60,21 @@ class StatsAnalyzer:
         """Generates top meta champions per role based on presence and winrate.
 
         Guarantees at least min_champs champions per role (TOP, JG, MID, ADC, SUP)
-        using multi-tier backfill.
+        using multi-tier backfill. Supports patch='All Patches' for full-season rankings.
         """
         if df.empty:
             return []
 
         df = df.copy()
-        df["patch"] = df["patch"].map(canonical_patch)
-        patches = sorted(df["patch"].unique(), key=patch_sort_key, reverse=True)
-        target_patch = canonical_patch(patch) if patch else (patches[0] if patches else None)
-
-        patch_df = cls.collapse_stats(df[df["patch"] == target_patch]) if target_patch else pd.DataFrame()
+        is_all = patch and str(patch).lower() in ("all", "all patches")
+        if not is_all:
+            df["patch"] = df["patch"].map(canonical_patch)
+            patches = sorted(df["patch"].unique(), key=patch_sort_key, reverse=True)
+            target_patch = canonical_patch(patch) if patch else (patches[0] if patches else None)
+            patch_df = cls.collapse_stats(df[df["patch"] == target_patch]) if target_patch else pd.DataFrame()
+        else:
+            target_patch = None
+            patch_df = cls.collapse_stats(df)
         overall_df = cls.collapse_stats(df)
 
         def _calc_meta_score(row: pd.Series) -> float:

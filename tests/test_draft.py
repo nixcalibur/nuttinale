@@ -277,113 +277,6 @@ class RoleFilteringTests(unittest.TestCase):
         self.assertIn("54% WR", top_reason)
 
 
-class ChampionGridPayloadTests(unittest.TestCase):
-    def test_build_champion_grid_payload_marks_taken_and_roles(self):
-        from views.components import UIComponents
-
-        champs = ["Zed", "Ahri", "Lee Sin"]
-        all_taken = {"Lee Sin"}
-        roles = {"Ahri": ("mid",), "Lee Sin": ("jng",), "Zed": ("mid", "jng")}
-        payload = UIComponents.build_champion_grid_payload(
-            champs,
-            all_taken,
-            roles,
-            icon_getter=lambda c: f"https://img/{c}.png",
-        )
-        self.assertEqual([p["name"] for p in payload], ["Ahri", "Lee Sin", "Zed"])
-        by_name = {p["name"]: p for p in payload}
-        self.assertFalse(by_name["Ahri"]["taken"])
-        self.assertTrue(by_name["Lee Sin"]["taken"])
-        self.assertEqual(by_name["Zed"]["roles"], ["mid", "jng"])
-        self.assertEqual(by_name["Ahri"]["icon"], "https://img/Ahri.png")
-
-    def test_build_turn_recommendations_blue_fp1_and_red_early(self):
-        from views.components import UIComponents
-
-        picks = [
-            ("Orianna", 0.9, "28% 1st pick · 55% WR"),
-            ("Rumble", 0.8, "54% WR · 30g"),
-            ("Vi", 0.7, "52% WR · 25g"),
-        ]
-        # Blue Pick 1 -> #1 is major-blue, #2-#3 are minor
-        blue_recs = UIComponents.build_turn_recommendations(picks, "Blue", "pick", 1)
-        self.assertEqual(blue_recs["Orianna"]["tier"], "major-blue")
-        self.assertEqual(blue_recs["Orianna"]["badge"], "★ 1ST PICK")
-        self.assertEqual(blue_recs["Rumble"]["tier"], "minor")
-        self.assertEqual(blue_recs["Vi"]["tier"], "minor")
-
-        # Red Pick 1 -> #1 and #2 are major-red, #3 is minor
-        red_recs = UIComponents.build_turn_recommendations(picks, "Red", "pick", 1)
-        self.assertEqual(red_recs["Orianna"]["tier"], "major-red")
-        self.assertEqual(red_recs["Rumble"]["tier"], "major-red")
-        self.assertEqual(red_recs["Vi"]["tier"], "minor")
-
-        # Ban phase -> all minor
-        ban_recs = UIComponents.build_turn_recommendations(picks, "Blue", "ban", 1)
-        self.assertEqual(ban_recs["Orianna"]["tier"], "minor")
-        self.assertEqual(ban_recs["Rumble"]["tier"], "minor")
-
-    def test_build_champion_grid_payload_pins_recommended_first(self):
-        from views.components import UIComponents
-
-        champs = ["Ahri", "Braum", "Orianna", "Rumble"]
-        picks = [
-            ("Rumble", 0.9, "55% WR"),
-            ("Orianna", 0.8, "53% WR"),
-        ]
-        recs = UIComponents.build_turn_recommendations(picks, "Blue", "pick", 1)
-        payload = UIComponents.build_champion_grid_payload(
-            champs, set(), {}, lambda c: "", recommendations=recs
-        )
-        # Rumble (#1) and Orianna (#2) should be pinned before Ahri and Braum
-        self.assertEqual([p["name"] for p in payload], ["Rumble", "Orianna", "Ahri", "Braum"])
-        self.assertEqual(payload[0]["rec_tier"], "major-blue")
-        self.assertEqual(payload[1]["rec_tier"], "minor")
-        self.assertEqual(payload[2]["rec_tier"], "")
-
-    def test_top_nav_uses_meta_label(self):
-        from views.components import UIComponents
-
-        nav_html = UIComponents.render_top_nav_html()
-        self.assertIn('>META</a>', nav_html)
-        self.assertNotIn('>Role Meta</a>', nav_html)
-
-    def test_champ_grid_js_has_no_multiline_double_or_single_quoted_strings(self):
-        import re
-        from views.components import _CHAMP_GRID_JS
-
-        # In JS, "..." and '...' cannot span multiple lines without escaping
-        for line in _CHAMP_GRID_JS.splitlines():
-            stripped = line.strip()
-            if stripped.startswith("//"):
-                continue
-            # Count unescaped double quotes per line (must be even)
-            dq = len(re.findall(r'(?<!\\)"', line))
-            self.assertEqual(dq % 2, 0, f"Unbalanced double quote on JS line: {line}")
-
-    def test_role_lineup_js_has_no_multiline_double_or_single_quoted_strings(self):
-        import re
-        from views.components import _ROLE_LINEUP_JS
-
-        for line in _ROLE_LINEUP_JS.splitlines():
-            stripped = line.strip()
-            if stripped.startswith("//"):
-                continue
-            dq = len(re.findall(r'(?<!\\)"', line))
-            self.assertEqual(dq % 2, 0, f"Unbalanced double quote on JS line: {line}")
-
-    def test_relationship_board_js_has_no_multiline_double_or_single_quoted_strings(self):
-        import re
-        from views.components import _RELATIONSHIP_BOARD_JS
-
-        for line in _RELATIONSHIP_BOARD_JS.splitlines():
-            stripped = line.strip()
-            if stripped.startswith("//"):
-                continue
-            dq = len(re.findall(r'(?<!\\)"', line))
-            self.assertEqual(dq % 2, 0, f"Unbalanced double quote on JS line: {line}")
-
-
 class DraftVerdictAnalysisTests(unittest.TestCase):
     def setUp(self):
         self.stats = pd.DataFrame([
@@ -473,21 +366,6 @@ class DraftVerdictAnalysisTests(unittest.TestCase):
         self.assertTrue(set(res["blue"]["styles"]).isdisjoint(set(res["red"]["styles"])))
         self.assertTrue(set(res["blue"]["advantages"]).isdisjoint(set(res["red"]["advantages"])))
         self.assertTrue(set(res["blue"]["disadvantages"]).isdisjoint(set(res["red"]["disadvantages"])))
-
-    def test_render_draft_verdict_html(self):
-        from core.draft_engine import DraftEngine
-        from views.components import UIComponents
-
-        blue_picks = ["Ornn", "Sejuani", "Orianna", "Jinx", "Rell"]
-        red_picks = ["Fiora", "Nidalee", "Zoe", "Ezreal", "Karma"]
-        analysis = DraftEngine.analyze_completed_draft(blue_picks, red_picks, self.stats, self.roles)
-
-        html = UIComponents.render_draft_verdict_html(analysis)
-        self.assertIn("lol-verdict-container", html)
-        self.assertIn("Blue Team", html)
-        self.assertIn("Red Team", html)
-        self.assertIn("Key Advantages", html)
-        self.assertIn("Vulnerabilities & Disadvantages", html)
 
     def test_troll_role_rearrangement_flips_win_probability_and_favored_side(self):
         from core.draft_engine import DraftEngine
@@ -684,6 +562,84 @@ class MatchupEngineTests(unittest.TestCase):
         top_matchup = next(m for m in res["lane_matchups"] if m["role"] == "TOP")
         self.assertEqual(top_matchup["blue_champion"], "Orianna")
         self.assertEqual(top_matchup["red_champion"], "Fiora")
+
+    def test_dynamic_next_recommendations_react_to_enemy_and_ally_picks(self):
+        # Stats table with neutral presence
+        stats = pd.DataFrame([
+            {"champion": "Sylas", "presence": 0.50, "winrate": 0.51, "games_played": 20},
+            {"champion": "Azir", "presence": 0.52, "winrate": 0.50, "games_played": 20},
+            {"champion": "Nami", "presence": 0.45, "winrate": 0.50, "games_played": 20},
+            {"champion": "Lulu", "presence": 0.48, "winrate": 0.50, "games_played": 20},
+        ])
+        roles = {
+            "Sylas": ("mid",),
+            "Azir": ("mid",),
+            "Nami": ("sup",),
+            "Lulu": ("sup",),
+            "Ornn": ("top",),
+            "Lucian": ("bot",),
+        }
+        # When enemy has Ornn, Sylas should be boosted as counter
+        recs_vs_ornn = suggest_next(
+            {"Ornn"},
+            stats,
+            open_roles={"mid"},
+            champ_roles=roles,
+            enemy_picks=["Ornn"],
+            n=2,
+        )
+        self.assertEqual(recs_vs_ornn[0][0], "Sylas")
+        self.assertIn("Counters Ornn", recs_vs_ornn[0][2])
+
+        # When ally has Lucian, Nami should be boosted as synergy
+        recs_with_lucian = suggest_next(
+            {"Lucian"},
+            stats,
+            open_roles={"sup"},
+            champ_roles=roles,
+            ally_picks=["Lucian"],
+            n=2,
+        )
+        self.assertEqual(recs_with_lucian[0][0], "Nami")
+        self.assertIn("Duo synergy with Lucian", recs_with_lucian[0][2])
+
+    def test_live_mid_draft_win_probability(self):
+        from core.draft_engine import calculate_live_win_probability
+
+        # 3 picks Blue vs 3 picks Red
+        blue_picks = ["Ornn", "Jarvan IV", "Orianna"]
+        red_picks = ["Sylas", "Lee Sin", "Fiora"]
+        res = calculate_live_win_probability(blue_picks, red_picks, self.stats, self.roles)
+        self.assertIn("blue_win_prob", res)
+        self.assertIn("red_win_prob", res)
+        self.assertEqual(res["blue_win_prob"] + res["red_win_prob"], 100)
+        # Probabilities should be calculated dynamically rather than static 50/50
+        self.assertTrue(15 <= res["blue_win_prob"] <= 85)
+
+    def test_severe_troll_draft_collapses_win_probability(self):
+        from core.draft_engine import analyze_completed_draft
+
+        # Normal meta draft for Blue
+        blue_picks = ["Ornn", "Jarvan IV", "Orianna", "Jinx", "Lulu"]
+        # Troll draft for Red: 5 supports
+        red_troll_picks = ["Braum", "Leona", "Tahm Kench", "Nami", "Thresh"]
+
+        troll_roles = dict(self.roles)
+        troll_roles.update({
+            "Jarvan IV": ("jng",), "Lulu": ("sup",),
+            "Braum": ("sup",), "Leona": ("sup",), "Tahm Kench": ("sup",), "Nami": ("sup",), "Thresh": ("sup",),
+        })
+
+        res = analyze_completed_draft(
+            blue_picks,
+            red_troll_picks,
+            stats_df=self.stats,
+            champ_roles=troll_roles,
+        )
+        # Red's win probability must collapse due to severe off-role and zero-carry penalties
+        self.assertTrue(res["blue_win_prob"] >= 75)
+        self.assertTrue(res["red_win_prob"] <= 25)
+        self.assertEqual(res["favored_side"], "Blue")
 
 
 if __name__ == "__main__":

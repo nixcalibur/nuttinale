@@ -1,0 +1,199 @@
+"""Pydantic v2 schemas for LoL Pro Intelligence REST API."""
+from pydantic import BaseModel, Field
+
+
+# ── Global Metadata & Filters ────────────────────────────────────────────────
+class SeasonOption(BaseModel):
+    id: int
+    label: str
+
+
+class ChampionRosterItem(BaseModel):
+    name: str
+    icon_url: str
+    roles: list[str]
+
+
+class FilterOptionsResponse(BaseModel):
+    seasons: list[SeasonOption]
+    leagues: list[str]
+    patches: dict[str, list[str]]  # "16": ["All Patches", "16.22", ...], "15": [...]
+    champions: list[ChampionRosterItem]
+
+
+# ── Role Meta ────────────────────────────────────────────────────────────────
+class RoleMetaItem(BaseModel):
+    rank: int
+    champion: str
+    icon_url: str
+    presence: float
+    winrate: float
+    games: int
+    score: float
+
+
+class RoleMetaColumn(BaseModel):
+    role_key: str
+    label: str
+    champions: list[RoleMetaItem]
+
+
+class RoleMetaResponse(BaseModel):
+    season: int
+    league: str
+    patch: str
+    roles: list[RoleMetaColumn]
+
+
+class PatchNoteItem(BaseModel):
+    patch: str
+    category: str
+    detail: str
+
+
+class LaneCounterItem(BaseModel):
+    opponent: str
+    opponent_icon: str
+    role: str
+    opponent_winrate: float
+    opponent_gd15: float
+    games: int
+    wins: int = 0
+    losses: int = 0
+
+
+class TeammateSynergyItem(BaseModel):
+    teammate: str
+    teammate_icon: str
+    winrate: float
+    wr_lift: float
+    games: int
+
+
+class ChampionDetailResponse(BaseModel):
+    champion: str
+    icon_url: str
+    primary_role: str
+    season: int
+    league: str
+    patch: str
+    kpi: dict[str, float | int]
+    tactical_drivers: list[str]
+    synergy_profile: list[str]
+    patch_notes: list[PatchNoteItem]
+    counters: list[LaneCounterItem]
+
+
+# ── Live Draft Assistant ─────────────────────────────────────────────────────
+class DraftEvaluateRequest(BaseModel):
+    season: int = 16
+    league: str = "All Major"
+    patch: str = "All Patches"
+    first_side: str = "Blue"
+    blue: dict[str, str | None] = Field(default_factory=dict)
+    red: dict[str, str | None] = Field(default_factory=dict)
+    blue_role_order: list[str] | None = None
+    red_role_order: list[str] | None = None
+
+
+class DraftRecommendationItem(BaseModel):
+    champion: str
+    icon_url: str
+    presence: float
+    reason: str
+    rank: int = 1
+    tier: str = "minor"
+    badge: str = "REC #1"
+    why: list[str] = []
+
+
+class AssignedRoleItem(BaseModel):
+    slot: str
+    champion: str
+    role: str
+    icon_url: str
+
+
+class DraftEvaluateResponse(BaseModel):
+    current_turn: dict
+    win_probability: dict
+    recommendations: list[DraftRecommendationItem]
+    blue_roles: list[AssignedRoleItem]
+    red_roles: list[AssignedRoleItem]
+    is_complete: bool
+    verdict: dict | None = None
+    relationships: dict | None = None
+
+
+class DraftPresetItem(BaseModel):
+    game_id: str
+    label: str
+    season: int
+    league: str
+    tournament_category: str = "REGIONAL"
+    patch: str
+    game_number: int = 1
+    blue_team: str
+    red_team: str
+    first_side: str
+    winner: str
+    blue: dict[str, str | None]
+    red: dict[str, str | None]
+    blue_roles: list[str] = ["TOP", "JG", "MID", "ADC", "SUP"]
+    red_roles: list[str] = ["TOP", "JG", "MID", "ADC", "SUP"]
+
+
+class DraftPresetsResponse(BaseModel):
+    season: int
+    leagues: list[str] = []
+    presets: list[DraftPresetItem]
+
+
+# ── Scouting & Leaderboard ───────────────────────────────────────────────────
+class RatingAxisItem(BaseModel):
+    axis: str
+    label: str
+    score: int
+
+
+class PatchTrendItem(BaseModel):
+    patch: str
+    winrate: float
+    presence: float
+    games_played: int
+
+
+class ChampionScoutResponse(BaseModel):
+    champion: str
+    icon_url: str
+    assigned_roles: list[str]
+    season: int
+    kpi: dict[str, float | int]
+    ratings_10_axis: list[RatingAxisItem]
+    top_counters: list[LaneCounterItem]
+    top_synergies: list[TeammateSynergyItem]
+    patch_notes: list[PatchNoteItem]
+    patch_trend: list[PatchTrendItem]
+
+
+class LeaderboardRow(BaseModel):
+    champion: str
+    icon_url: str
+    role: str
+    games_played: int
+    wins: int
+    bans: int
+    presence: float
+    winrate: float
+    kda: float
+    avg_gd15: float
+    avg_dpm: float
+
+
+class LeaderboardResponse(BaseModel):
+    season: int
+    patch: str
+    role_filter: str
+    total_count: int
+    rows: list[LeaderboardRow]
+

@@ -1,12 +1,13 @@
-"""
-LoL Pro Intelligence — Streamlit Dashboard.
-
-Run with:
-    streamlit run dashboard.py
-"""
 import importlib
 from pathlib import Path
 import sys
+
+_ROOT = Path(__file__).resolve().parent.parent
+_ARCHIVE = Path(__file__).resolve().parent
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
+if str(_ARCHIVE) not in sys.path:
+    sys.path.insert(0, str(_ARCHIVE))
 
 import plotly.express as px
 import streamlit as st
@@ -48,6 +49,11 @@ if _needs_reload:
             _f = getattr(sys.modules[_mod_name], "__file__", None)
             if _f:
                 _MTIME_CACHE[_mod_name] = Path(_f).stat().st_mtime
+    try:
+        st.cache_resource.clear()
+        st.cache_data.clear()
+    except Exception:
+        pass
 
 from data.repository import StatsRepository  # noqa: E402
 from data.ddragon import DataDragonClient  # noqa: E402
@@ -114,3 +120,6 @@ draft_view.render(pro_all)
 
 tabs_view = AnalyticsTabsView(repo, ddragon, champion_colors)
 tabs_view.render(pro_all)
+
+# ── footer ────────────────────────────────────────────────────────────────────
+st.markdown(UIComponents.render_footer_html(), unsafe_allow_html=True)
