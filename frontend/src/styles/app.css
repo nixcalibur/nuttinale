@@ -7,6 +7,8 @@
 
 :root {
   color-scheme: dark;
+  --border-subtle: var(--color-rule);
+  --bg-Elevated: var(--color-paper-2);
 }
 
 body {
@@ -17,6 +19,7 @@ body {
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
   min-height: 100vh;
+  overflow-x: hidden;
 }
 
 .app-container {
@@ -24,6 +27,13 @@ body {
   margin: 0 auto;
   padding: 16px 24px 48px 24px;
   box-sizing: border-box;
+  overflow-x: clip;
+}
+
+@media (max-width: 640px) {
+  .app-container {
+    padding: 12px 12px 36px 12px;
+  }
 }
 
 /* ── Top Navigation ── */
@@ -69,6 +79,43 @@ body {
   padding: 4px 10px;
   border-radius: var(--radius-pill);
   border: var(--rule-hair, 1px) solid rgba(122, 162, 247, 0.25);
+}
+
+@media (max-width: 768px) {
+  .top-nav {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 8px 0 12px 0;
+    margin-bottom: 16px;
+  }
+  .nav-brand {
+    justify-content: space-between;
+    width: 100%;
+    font-size: 1.05rem;
+  }
+  .nav-links {
+    display: flex;
+    gap: 8px;
+    width: 100%;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .nav-links::-webkit-scrollbar {
+    display: none;
+  }
+  .nav-link {
+    white-space: nowrap;
+    font-size: 0.74rem;
+    font-weight: 700;
+    padding: 6px 10px;
+    background: var(--color-paper-2);
+    border-radius: 4px;
+    border: 1px solid var(--color-rule);
+    flex-shrink: 0;
+  }
 }
 
 /* ── Section Anchors & Headers ── */
@@ -125,6 +172,22 @@ body {
   border-color: var(--color-focus);
 }
 
+@media (max-width: 640px) {
+  .filter-bar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .filter-select {
+    min-width: 0;
+    width: 100%;
+    font-size: 0.8rem;
+    padding: 7px 10px;
+    box-sizing: border-box;
+  }
+}
+
 /* ── Role Meta Bento Grid (3-2 Layout) ── */
 .meta-bento-grid {
   display: flex;
@@ -138,10 +201,12 @@ body {
 }
 .meta-bento-row.row-top {
   grid-template-columns: repeat(3, 1fr);
+  align-items: start;
 }
 .meta-bento-row.row-bot {
   grid-template-columns: repeat(2, minmax(0, 480px));
   justify-content: center;
+  align-items: start;
 }
 @media (max-width: 1024px) {
   .meta-bento-row.row-top,
@@ -164,7 +229,7 @@ body {
 .role-header {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
   padding-bottom: 12px;
   margin-bottom: 12px;
   border-bottom: var(--rule-hair, 1px) solid var(--color-rule);
@@ -174,14 +239,70 @@ body {
   font-weight: 700;
   color: var(--color-accent);
 }
-.role-legend {
-  font-size: 0.72rem;
+.role-count-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--color-paper-3);
   color: var(--color-muted);
+  border: var(--rule-hair, 1px) solid var(--color-rule);
+  letter-spacing: 0.04em;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+.role-header:hover .role-count-badge {
+  color: var(--color-accent);
+  border-color: rgba(200, 155, 60, 0.4);
+}
+.role-toggle-chevron {
+  color: var(--color-muted);
+  transition: color 0.15s ease;
+}
+.role-header:hover .role-toggle-chevron {
+  color: var(--color-accent);
 }
 .role-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+.role-list.expanded {
+  max-height: 520px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.role-list.expanded::-webkit-scrollbar {
+  width: 5px;
+}
+.role-list.expanded::-webkit-scrollbar-thumb {
+  background: var(--color-rule);
+  border-radius: 4px;
+}
+.role-list.expanded::-webkit-scrollbar-thumb:hover {
+  background: var(--color-accent);
+}
+.role-expand-btn {
+  width: 100%;
+  margin-top: 6px;
+  padding: 6px 0;
+  background: transparent;
+  border: none;
+  color: var(--color-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  letter-spacing: 0.02em;
+  opacity: 0.7;
+  transition: opacity 0.15s ease, color 0.15s ease;
+}
+.role-expand-btn:hover {
+  background: transparent;
+  opacity: 1;
+  color: var(--color-accent);
 }
 .role-champ-row {
   display: flex;
@@ -198,17 +319,25 @@ body {
   background: rgba(200, 155, 60, 0.12);
   transform: translateX(4px);
 }
+.role-champ-row.unplayed {
+  opacity: 0.72;
+}
+.role-champ-row.unplayed:hover {
+  opacity: 1;
+}
 .champ-identity {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 .champ-rank {
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   font-weight: 800;
   color: var(--color-muted);
-  width: 18px;
+  min-width: 28px;
+  width: 28px;
   text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 .champ-icon {
   width: 44px;
@@ -224,26 +353,37 @@ body {
 }
 .champ-stats {
   display: flex;
-  gap: 6px;
+  align-items: center;
+  gap: 8px;
 }
 .stat-pill {
   font-size: 0.74rem;
-  font-weight: 700;
-  padding: 3px 8px;
+  font-weight: 800;
+  padding: 1px 3px;
   border-radius: 4px;
   font-variant-numeric: tabular-nums;
+  background: transparent;
+  white-space: nowrap;
 }
 .stat-pill.presence {
-  background: rgba(122, 162, 247, 0.15);
+  background: transparent;
   color: var(--color-blue-team);
+  font-weight: 800;
 }
 .stat-pill.winrate {
-  background: rgba(16, 185, 129, 0.15);
+  background: transparent;
   color: var(--color-success);
+  font-weight: 800;
 }
 .stat-pill.winrate.neg {
-  background: rgba(244, 63, 94, 0.15);
+  background: transparent;
   color: var(--color-error);
+  font-weight: 800;
+}
+.stat-pill.winrate.unplayed {
+  background: transparent;
+  color: var(--color-muted);
+  font-weight: 700;
 }
 
 /* ── Why-Meta Drawer ── */
@@ -339,6 +479,31 @@ body {
 @media (max-width: 860px) {
   .drawer-grid {
     grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 640px) {
+  .meta-drawer {
+    padding: 16px 12px;
+    margin-top: 12px;
+  }
+  .drawer-champ-info {
+    gap: 10px;
+  }
+  .drawer-avatar {
+    width: 48px;
+    height: 48px;
+  }
+  .drawer-title {
+    font-size: 1.15rem;
+  }
+  .kpi-strip {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+  .stat-pill {
+    font-size: 0.76rem;
+    font-weight: 800;
+    white-space: nowrap;
   }
 }
 .drawer-card {
@@ -473,10 +638,14 @@ body {
   box-shadow: 0 0 10px rgba(200, 155, 60, 0.25);
 }
 .slot-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 0.72rem;
   font-weight: 800;
   color: var(--color-muted);
-  width: 24px;
+  min-width: 42px;
+  flex-shrink: 0;
 }
 .slot-avatar {
   width: 36px;
@@ -546,6 +715,9 @@ body {
   gap: 4px;
 }
 .role-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   background: var(--color-paper-3);
   border: var(--rule-hair, 1px) solid var(--color-rule);
   color: var(--color-muted);
@@ -570,6 +742,34 @@ body {
   font-size: 0.84rem;
   font-family: var(--font-body);
   outline: none;
+}
+
+@media (max-width: 640px) {
+  .grid-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .role-tabs {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+    width: 100%;
+  }
+  .role-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .role-tab-btn {
+    flex-shrink: 0;
+    white-space: nowrap;
+    font-size: 0.72rem;
+    padding: 5px 9px;
+  }
+  .grid-search {
+    width: 100%;
+    box-sizing: border-box;
+  }
 }
 /* ── Broadcast Draft Elements (Bans, Strikes & Turn Banner) ── */
 .lol-ban-slot {
@@ -706,6 +906,13 @@ body {
   max-height: 380px;
   overflow-y: auto;
   padding: 4px 2px;
+}
+@media (max-width: 640px) {
+  .champ-icon-tiles {
+    grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
+    gap: 6px;
+    max-height: 320px;
+  }
 }
 .cs-tile {
   display: flex;
@@ -913,6 +1120,20 @@ body {
   box-shadow: 0 0 12px rgba(244, 63, 94, 0.45);
 }
 
+@media (max-width: 640px) {
+  .cs-footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .cs-lock-btn {
+    width: 100%;
+    text-align: center;
+    padding: 10px;
+    box-sizing: border-box;
+  }
+}
+
 /* ── Footer ── */
 .app-footer {
   display: flex;
@@ -965,6 +1186,19 @@ body {
   padding: 4px 8px;
   border-radius: 4px;
   border: var(--rule-hair, 1px) solid var(--color-rule);
+}
+
+@media (max-width: 640px) {
+  .app-footer {
+    flex-direction: column;
+    text-align: center;
+    gap: 12px;
+  }
+  .footer-left,
+  .footer-links {
+    justify-content: center;
+    width: 100%;
+  }
 }
 
 /* ── Pro Match Preset Selector & Banner ── */
@@ -1044,6 +1278,30 @@ body {
   color: var(--color-ink);
 }
 
+@media (max-width: 768px) {
+  .preset-selector-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .preset-controls {
+    width: 100%;
+  }
+  .preset-select {
+    min-width: 0;
+    width: 100%;
+    box-sizing: border-box;
+  }
+}
+
+@media (max-width: 640px) {
+  .preset-banner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+}
+
 /* ── Interactive Tactical Matchup Board ── */
 .matchup-board {
   background: var(--color-paper-2);
@@ -1084,6 +1342,13 @@ body {
   padding: 4px;
   border-radius: 6px;
   border: var(--rule-hair, 1px) solid var(--color-rule);
+  overflow-x: auto;
+  flex-wrap: nowrap;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.matchup-tabs::-webkit-scrollbar {
+  display: none;
 }
 .matchup-tab {
   background: transparent;
@@ -1096,6 +1361,8 @@ body {
   border-radius: 4px;
   cursor: pointer;
   transition: all 0.15s ease;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .matchup-tab.active {
   background: var(--color-accent);
@@ -1366,6 +1633,13 @@ body {
   border-radius: 6px;
   border: var(--rule-hair, 1px) solid var(--color-rule);
 }
+@media (max-width: 580px) {
+  .lane-clash-header {
+    flex-direction: column;
+    gap: 8px;
+    align-items: stretch;
+  }
+}
 .lane-side {
   display: flex;
   align-items: center;
@@ -1476,6 +1750,18 @@ body {
   margin: 2px 0 0 0;
   font-size: 0.74rem;
   color: var(--color-muted);
+}
+
+.verdict-advantages-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+@media (max-width: 768px) {
+  .verdict-advantages-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
 }
 
 /* Tab 3: Tactical Matrix */
@@ -1648,4 +1934,71 @@ body {
   background: var(--color-red-team);
   transition: width 0.3s ease;
 }
+
+/* ── Scouting Console ── */
+.scout-chips-scroll {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding-bottom: 6px;
+}
+.scout-chips-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.scout-identity-header {
+  margin-bottom: 18px;
+}
+
+.scout-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 24px;
+}
+@media (max-width: 860px) {
+  .scout-kpi-strip {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+}
+@media (max-width: 480px) {
+  .scout-kpi-strip {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+}
+
+.scout-dual-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+@media (max-width: 860px) {
+  .scout-dual-cols {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+}
+
+/* ── Leaderboard Table ── */
+.leaderboard-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  width: 100%;
+}
+.leaderboard-table-wrap table {
+  min-width: 720px;
+}
+
+.leaderboard-row {
+  border-bottom: 1px solid var(--border-subtle);
+  transition: background 0.12s;
+}
+.leaderboard-row:hover {
+  background: var(--bg-Elevated);
+}
+
 

@@ -28,6 +28,8 @@ export interface RoleMetaItem {
   winrate: number;
   games: number;
   score: number;
+  wins: number;
+  losses: number;
 }
 
 export interface RoleMetaColumn {
@@ -68,6 +70,17 @@ export interface TeammateSynergyItem {
   games: number;
 }
 
+export interface ChampionDetailKpi {
+  total_games: number;
+  winrate: number;
+  wins: number;
+  losses: number;
+  gd15: number;
+  dpm: number;
+  presence: number;
+  [key: string]: number;
+}
+
 export interface ChampionDetailResponse {
   champion: string;
   icon_url: string;
@@ -75,7 +88,7 @@ export interface ChampionDetailResponse {
   season: number;
   league: string;
   patch: string;
-  kpi: Record<string, number>;
+  kpi: ChampionDetailKpi;
   tactical_drivers: string[];
   synergy_profile: string[];
   patch_notes: PatchNoteItem[];
@@ -103,7 +116,7 @@ export interface DraftRecommendationItem {
   presence: number;
   reason: string;
   rank?: number;
-  tier?: 'major-blue' | 'major-red' | 'minor' | string;
+  tier?: 'major-blue' | 'major-red' | 'minor';
   badge?: string;
   why?: string[];
 }
@@ -141,6 +154,9 @@ export interface DraftVerdict {
     blue_off_roles?: string[];
     red_off_roles?: string[];
   };
+  verdict_summary?: string;
+  blue?: { score?: number; advantages?: string[]; radar?: Record<string, number> };
+  red?: { score?: number; advantages?: string[]; radar?: Record<string, number> };
 }
 
 export interface RelationshipNode {

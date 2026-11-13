@@ -30,6 +30,8 @@ class RoleMetaItem(BaseModel):
     winrate: float
     games: int
     score: float
+    wins: int = 0
+    losses: int = 0
 
 
 class RoleMetaColumn(BaseModel):
@@ -104,7 +106,7 @@ class DraftRecommendationItem(BaseModel):
     rank: int = 1
     tier: str = "minor"
     badge: str = "REC #1"
-    why: list[str] = []
+    why: list[str] = Field(default_factory=list)
 
 
 class AssignedRoleItem(BaseModel):
@@ -139,13 +141,13 @@ class DraftPresetItem(BaseModel):
     winner: str
     blue: dict[str, str | None]
     red: dict[str, str | None]
-    blue_roles: list[str] = ["TOP", "JG", "MID", "ADC", "SUP"]
-    red_roles: list[str] = ["TOP", "JG", "MID", "ADC", "SUP"]
+    blue_roles: list[str] = Field(default_factory=lambda: ["TOP", "JG", "MID", "ADC", "SUP"])
+    red_roles: list[str] = Field(default_factory=lambda: ["TOP", "JG", "MID", "ADC", "SUP"])
 
 
 class DraftPresetsResponse(BaseModel):
     season: int
-    leagues: list[str] = []
+    leagues: list[str] = Field(default_factory=list)
     presets: list[DraftPresetItem]
 
 

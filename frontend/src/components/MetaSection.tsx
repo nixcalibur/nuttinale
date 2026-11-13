@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import {
   ChevronRight,
+  ChevronDown,
+  ChevronUp,
   X,
   TrendingUp,
   FileText,
@@ -14,6 +16,7 @@ import type {
   RoleMetaItem,
 } from '../types';
 import { fetchChampionDetail } from '../api/client';
+import { RoleIcon, toShortRoleKey } from './RoleIcon';
 
 interface MetaSectionProps {
   metaData: RoleMetaResponse | null;
@@ -26,7 +29,6 @@ interface MetaSectionProps {
   onSeasonChange: (season: number) => void;
   onLeagueChange: (league: string) => void;
   onPatchChange: (patch: string) => void;
-  onOpenDraftWithChamp?: (champ: string) => void;
 }
 
 export const MetaSection: React.FC<MetaSectionProps> = ({
@@ -50,6 +52,7 @@ export const MetaSection: React.FC<MetaSectionProps> = ({
       setDetail(null);
       return;
     }
+    setDetail(null);
     let isMounted = true;
     setLoadingDetail(true);
 
@@ -69,18 +72,6 @@ export const MetaSection: React.FC<MetaSectionProps> = ({
     };
   }, [selectedChamp, season, league, patch]);
 
-  const ROLE_KEY_MAP: Record<string, string> = {
-    top: 'top',
-    jungle: 'jng',
-    jng: 'jng',
-    jg: 'jng',
-    mid: 'mid',
-    bot: 'bot',
-    adc: 'bot',
-    support: 'sup',
-    sup: 'sup',
-  };
-
   const topRowRoles = [
     { key: 'top', title: 'TOP' },
     { key: 'jng', title: 'JUNGLE' },
@@ -92,9 +83,9 @@ export const MetaSection: React.FC<MetaSectionProps> = ({
   ];
 
   const getRoleColumn = (roleKey: string): RoleMetaColumn | undefined => {
-    const target = ROLE_KEY_MAP[roleKey.toLowerCase()] || roleKey.toLowerCase();
+    const target = toShortRoleKey(roleKey) || roleKey.toLowerCase();
     return metaData?.roles.find((r) => {
-      const k = ROLE_KEY_MAP[r.role_key.toLowerCase()] || r.role_key.toLowerCase();
+      const k = toShortRoleKey(r.role_key) || r.role_key.toLowerCase();
       return k === target;
     });
   };
@@ -165,10 +156,11 @@ export const MetaSection: React.FC<MetaSectionProps> = ({
             return (
               <RoleCard
                 key={role.key}
+                roleKey={role.key}
                 column={col}
                 fallbackTitle={role.title}
                 selectedChamp={selectedChamp}
-                onSelectChamp={(c) => setSelectedChamp(c)}
+                onSelectChamp={setSelectedChamp}
               />
             );
           })}
@@ -181,10 +173,11 @@ export const MetaSection: React.FC<MetaSectionProps> = ({
             return (
               <RoleCard
                 key={role.key}
+                roleKey={role.key}
                 column={col}
                 fallbackTitle={role.title}
                 selectedChamp={selectedChamp}
-                onSelectChamp={(c) => setSelectedChamp(c)}
+                onSelectChamp={setSelectedChamp}
               />
             );
           })}
@@ -198,9 +191,12 @@ export const MetaSection: React.FC<MetaSectionProps> = ({
             <div className="drawer-champ-info">
               {detail ? (
                 <img
+                  key={detail.icon_url}
                   src={detail.icon_url}
                   alt={detail.champion}
                   className="drawer-avatar"
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
                   onError={(e) => {
                     (e.currentTarget as HTMLImageElement).style.display = 'none';
                   }}
@@ -209,11 +205,12 @@ export const MetaSection: React.FC<MetaSectionProps> = ({
                 <div className="drawer-avatar" style={{ background: 'var(--color-paper-3)' }} />
               )}
               <div>
-                <div style={{ display: 'flex', alignItems: 'center' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <h3 className="drawer-title">{selectedChamp}</h3>
                   {detail && (
-                    <span className="drawer-role-badge">
-                      {detail.primary_role}
+                    <span className="drawer-role-badge" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                      <RoleIcon role={toShortRoleKey(detail.primary_role) || 'mid'} size={12} ariaHidden={true} />
+                      <span>{detail.primary_role}</span>
                     </span>
                   )}
                 </div>
@@ -254,17 +251,25 @@ export const MetaSection: React.FC<MetaSectionProps> = ({
                     className="kpi-val"
                     style={{
                       color:
-                        (detail.kpi.winrate ?? 0.5) >= 0.5
+                        (detail.kpi.total_games ?? 0) === 0
+                          ? 'var(--color-muted)'
+                          : (detail.kpi.winrate ?? 0.5) >= 0.5
                           ? 'var(--color-success)'
                           : 'var(--color-error)',
                     }}
                   >
-                    {((detail.kpi.winrate ?? 0) * 100).toFixed(1)}%
+                    {(detail.kpi.total_games ?? 0) === 0 ? '0%' : `${((detail.kpi.winrate ?? 0) * 100).toFixed(1)}%`}
+                  </div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--color-muted)', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
+                    {detail.kpi.wins ?? 0}W - {detail.kpi.losses ?? 0}L
                   </div>
                 </div>
                 <div className="kpi-card">
                   <div className="kpi-lbl">GAMES PLAYED</div>
                   <div className="kpi-val">{detail.kpi.total_games ?? 0}</div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--color-muted)', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
+                    {(detail.kpi.total_games ?? 0) === 0 ? 'UNPLAYED' : 'RECORDED'}
+                  </div>
                 </div>
                 <div className="kpi-card">
                   <div className="kpi-lbl">AVG GD@15</div>
@@ -334,9 +339,9 @@ export const MetaSection: React.FC<MetaSectionProps> = ({
                     </p>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '16px' }}>
-                      {detail.counters.map((cnt, idx) => (
+                      {detail.counters.map((cnt) => (
                         <div
-                          key={idx}
+                          key={cnt.opponent}
                           style={{
                             display: 'flex',
                             alignItems: 'center',
@@ -349,8 +354,11 @@ export const MetaSection: React.FC<MetaSectionProps> = ({
                         >
                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                             <img
+                              key={cnt.opponent_icon}
                               src={cnt.opponent_icon}
                               alt={cnt.opponent}
+                              loading="lazy"
+                              referrerPolicy="no-referrer"
                               style={{ width: '28px', height: '28px', borderRadius: '4px' }}
                               onError={(e) => {
                                 (e.currentTarget as HTMLImageElement).style.display = 'none';
@@ -414,27 +422,59 @@ export const MetaSection: React.FC<MetaSectionProps> = ({
 interface RoleCardProps {
   column: RoleMetaColumn | undefined;
   fallbackTitle: string;
+  roleKey: string;
   selectedChamp: string | null;
   onSelectChamp: (name: string) => void;
 }
 
-const RoleCard: React.FC<RoleCardProps> = ({
+const RoleCard = React.memo<RoleCardProps>(({
   column,
   fallbackTitle,
+  roleKey,
   selectedChamp,
   onSelectChamp,
 }) => {
+  const [isExpanded, setIsExpanded] = useState(false);
   const title = fallbackTitle || column?.label;
-  const champions: RoleMetaItem[] = column?.champions.slice(0, 5) ?? [];
+  const allChamps: RoleMetaItem[] = column?.champions ?? [];
+  const champions: RoleMetaItem[] = isExpanded ? allChamps : allChamps.slice(0, 5);
 
   return (
-    <div className="role-card">
-      <div className="role-header">
-        <span className="role-title">{title}</span>
-        <span className="role-legend">PRESENCE · WINRATE</span>
+    <div className={`role-card ${isExpanded ? 'expanded' : ''}`}>
+      <div
+        className="role-header"
+        role="button"
+        tabIndex={0}
+        aria-expanded={isExpanded}
+        onClick={() => setIsExpanded((prev) => !prev)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            setIsExpanded(!isExpanded);
+          }
+        }}
+        style={{ cursor: 'pointer' }}
+        title={isExpanded ? 'Click to collapse to Top 5' : `Click to show all ${allChamps.length} champions`}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <RoleIcon role={roleKey} size={16} ariaHidden={true} />
+          <span className="role-title">{title}</span>
+        </div>
+        {allChamps.length > 5 && (
+          <div className="role-header-toggle" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <span className="role-count-badge">
+              {isExpanded ? `ALL ${allChamps.length}` : `TOP 5 / ${allChamps.length}`}
+            </span>
+            {isExpanded ? (
+              <ChevronUp size={12} className="role-toggle-chevron" />
+            ) : (
+              <ChevronDown size={12} className="role-toggle-chevron" />
+            )}
+          </div>
+        )}
       </div>
 
-      <div className="role-list">
+      <div className={`role-list ${isExpanded ? 'expanded' : ''}`}>
         {champions.length === 0 ? (
           <div style={{ padding: '16px', textAlign: 'center', color: 'var(--color-muted)', fontSize: '0.8rem' }}>
             No priority data
@@ -442,16 +482,36 @@ const RoleCard: React.FC<RoleCardProps> = ({
         ) : (
           champions.map((c) => {
             const isSelected = selectedChamp === c.champion;
-            const wrPercent = (c.winrate * 100).toFixed(1);
-            const presPercent = (c.presence * 100).toFixed(1);
-            const isPositiveWr = c.winrate >= 0.5;
+            const isPlayed = (c.games ?? 0) > 0;
+            const wrDisplay = isPlayed
+              ? `${Math.round(c.winrate * 100)}%`
+              : '0%';
+            const presPercent = isPlayed || (c.presence ?? 0) > 0
+              ? `${(c.presence * 100).toFixed(1)}%`
+              : '0%';
+            const isPositiveWr = isPlayed ? c.winrate >= 0.5 : false;
 
             return (
               <div
                 key={c.champion}
-                className={`role-champ-row ${isSelected ? 'active' : ''}`}
-                onClick={() => onSelectChamp(c.champion)}
-                title={`Click to inspect ${c.champion}`}
+                className={`role-champ-row ${isSelected ? 'active' : ''} ${!isPlayed ? 'unplayed' : ''}`}
+                role="button"
+                tabIndex={0}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelectChamp(c.champion);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onSelectChamp(c.champion);
+                  }
+                }}
+                title={
+                  isPlayed
+                    ? `Click to inspect ${c.champion} — ${c.wins}W / ${c.losses}L (${presPercent} presence)`
+                    : `Click to inspect ${c.champion} — Unplayed (0W / 0L)`
+                }
               >
                 <div className="champ-identity">
                   <span className="champ-rank">#{c.rank}</span>
@@ -459,6 +519,8 @@ const RoleCard: React.FC<RoleCardProps> = ({
                     src={c.icon_url}
                     alt={c.champion}
                     className="champ-icon"
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
                     onError={(e) => {
                       (e.currentTarget as HTMLImageElement).style.display = 'none';
                     }}
@@ -468,13 +530,13 @@ const RoleCard: React.FC<RoleCardProps> = ({
 
                 <div className="champ-stats">
                   <span className="stat-pill presence" title="Presence in match">
-                    {presPercent}%
+                    {presPercent}
                   </span>
                   <span
-                    className={`stat-pill winrate ${!isPositiveWr ? 'neg' : ''}`}
-                    title="Win rate"
+                    className={`stat-pill winrate ${!isPlayed ? 'unplayed' : !isPositiveWr ? 'neg' : ''}`}
+                    title={isPlayed ? `${c.wins}W - ${c.losses}L` : 'Unplayed in selected filter'}
                   >
-                    {wrPercent}%
+                    {wrDisplay}
                   </span>
                   <ChevronRight size={14} style={{ color: 'var(--color-muted)', alignSelf: 'center' }} />
                 </div>
@@ -483,6 +545,21 @@ const RoleCard: React.FC<RoleCardProps> = ({
           })
         )}
       </div>
+
+      {allChamps.length > 5 && (
+        <button
+          type="button"
+          className="role-expand-btn"
+          aria-expanded={isExpanded}
+          onClick={(e) => {
+            e.stopPropagation();
+            setIsExpanded((prev) => !prev);
+          }}
+        >
+          <span>{isExpanded ? 'Show top 5' : `Show all ${allChamps.length} champions`}</span>
+          {isExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+        </button>
+      )}
     </div>
   );
-};
+});

@@ -67,7 +67,7 @@ def available_seasons(patches) -> list[tuple[int, str]]:
     """Returns descending list of (season_int, season_label) from a collection of patches."""
     found = set()
     for p in patches:
-        if not p or str(p).lower() in ("all", "all patches"):
+        if is_all_patches(p):
             continue
         try:
             found.add(patch_season(p))
@@ -75,3 +75,22 @@ def available_seasons(patches) -> list[tuple[int, str]]:
             continue
     seasons = sorted(found, reverse=True)
     return [(s, season_label(s)) for s in seasons]
+
+
+def is_all_patches(patch: str | None) -> bool:
+    """Returns True if patch filter represents all patches (None, empty, 'all', or 'all patches')."""
+    if not patch:
+        return True
+    cleaned = str(patch).strip().lower()
+    return not cleaned or cleaned in ("all", "all patches")
+
+
+def safe_canonical_patch(patch: str | float | int | None) -> str | None:
+    """Returns canonical 'MM.mm' string or None if patch is empty/all/malformed (never raises ValueError)."""
+    if is_all_patches(str(patch) if patch is not None else None):
+        return None
+    try:
+        return canonical_patch(patch)
+    except Exception:
+        return None
+

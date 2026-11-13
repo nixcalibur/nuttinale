@@ -21,7 +21,6 @@ from core.matchup_engine import MatchupEngine
 from core.ml_engine import MLEngine, UI_TO_ROLE
 from data.repository import StatsRepository, MAJOR_LEAGUES
 from data.ddragon import DataDragonClient
-
 from api.schemas import (
     FilterOptionsResponse,
     SeasonOption,
@@ -45,6 +44,43 @@ from api.schemas import (
     DraftPresetItem,
     DraftPresetsResponse,
 )
+
+
+def _is_all_patches(patch: str | None) -> bool:
+    """Returns True if patch filter represents all patches (empty, 'All', or 'All Patches')."""
+    return not patch or str(patch).strip().lower() in ("all", "all patches")
+
+
+def _safe_canonical_patch(patch: str | float | int | None) -> str | None:
+    """Returns canonical 'MM.mm' patch string or None if patch is empty/all/malformed."""
+    if _is_all_patches(str(patch) if patch is not None else None):
+        return None
+    try:
+        return canonical_patch(patch)
+    except (ValueError, TypeError):
+        return None
+
+
+def _safe_float(val: Any, default: float = 0.0) -> float:
+    """Safely converts val to float, returning default if None, NaN, or non-finite."""
+    if val is None or pd.isna(val):
+        return default
+    try:
+        f = float(val)
+        return default if math.isnan(f) or math.isinf(f) else f
+    except (ValueError, TypeError):
+        return default
+
+
+def _safe_int(val: Any, default: int = 0) -> int:
+    """Safely converts val to int, returning default if None, NaN, or invalid."""
+    if val is None or pd.isna(val):
+        return default
+    try:
+        f = float(val)
+        return default if math.isnan(f) or math.isinf(f) else int(f)
+    except (ValueError, TypeError):
+        return default
 
 
 class AppState:
@@ -72,6 +108,9 @@ class AppState:
         MLEngine.load_artifact()
 
         if not self.pro_all.empty:
+            if "patch" in self.pro_all.columns:
+                self.pro_all["_season"] = self.pro_all["patch"].map(patch_season)
+                self.pro_all["_canon_patch"] = self.pro_all["patch"].map(lambda p: _safe_canonical_patch(p) or str(p))
             self.seasons = available_seasons(self.pro_all["patch"].dropna().unique())
             self.all_champions = sorted(self.pro_all["champion"].dropna().unique().tolist())
             for s_int, _ in self.seasons:
@@ -80,6 +119,22 @@ class AppState:
         else:
             self.seasons = [(16, "Season 16 (2026)"), (15, "Season 15 (2025)")]
             self.patches_by_season = {16: ["All Patches"], 15: ["All Patches"]}
+
+        if not self.drafts.empty and "patch" in self.drafts.columns:
+            self.drafts["_season"] = self.drafts["patch"].map(patch_season)
+            self.drafts["_canon_patch"] = self.drafts["patch"].map(lambda p: _safe_canonical_patch(p) or str(p))
+
+    def _filter_season(self, df: pd.DataFrame, season: int) -> pd.DataFrame:
+        """Filters DataFrame by season using precomputed '_season' column if present, falling back to patch_season."""
+        if df.empty:
+            return df.copy()
+        if "_season" in df.columns:
+            filtered = df[df["_season"] == season]
+        elif "patch" in df.columns:
+            filtered = df[df["patch"].map(patch_season) == season]
+        else:
+            return df.copy()
+        return filtered.copy() if not filtered.empty else df.copy()
 
     # ── Filters & Metadata ───────────────────────────────────────────────────
     def get_filter_options(self) -> FilterOptionsResponse:
@@ -102,28 +157,36 @@ class AppState:
 
     # ── Role Meta Bento ──────────────────────────────────────────────────────
     def get_role_meta(self, season: int = 16, league: str = "All Major", patch: str = "All Patches") -> RoleMetaResponse:
-        cache_key = (season, league, patch)
+        norm_patch = "All Patches" if _is_all_patches(patch) else (_safe_canonical_patch(patch) or str(patch).strip())
+        cache_key = (season, str(league).strip(), norm_patch)
         if cache_key in self._meta_cache:
             return self._meta_cache[cache_key]
 
-        season_df = self.pro_all[self.pro_all["patch"].map(patch_season) == season].copy()
-        if season_df.empty:
-            season_df = self.pro_all.copy()
+        season_df = self._filter_season(self.pro_all, season)
 
         meta_df = season_df.copy()
         if league != "All Major":
             meta_df = meta_df[meta_df["league"] == league]
         else:
-            if patch != "All Patches":
-                major_matches = meta_df[(meta_df["patch"].map(canonical_patch) == canonical_patch(patch)) & (meta_df["league"].isin(MAJOR_LEAGUES))]
-                if not major_matches.empty:
-                    meta_df = major_matches
-            else:
-                major_matches = meta_df[meta_df["league"].isin(MAJOR_LEAGUES)]
-                if not major_matches.empty:
-                    meta_df = major_matches
+            major_matches = meta_df[meta_df["league"].isin(MAJOR_LEAGUES)]
+            if not major_matches.empty:
+                meta_df = major_matches
 
-        raw_metas = StatsAnalyzer.generate_role_meta(meta_df, self.roles, patch=patch, min_champs=5)
+        target_patch = _safe_canonical_patch(patch)
+        if not _is_all_patches(patch) and target_patch is None:
+            # Malformed patch query (e.g. "invalid") -> pass empty DataFrame
+            meta_df = meta_df.iloc[0:0]
+            role_meta_patch = "All Patches"
+        else:
+            role_meta_patch = patch
+
+        raw_metas = StatsAnalyzer.generate_role_meta(
+            meta_df,
+            self.roles,
+            patch=role_meta_patch,
+            min_champs=5,
+            include_all=True,
+        )
         columns = []
         for rdata in raw_metas:
             champ_items = [
@@ -131,10 +194,12 @@ class AppState:
                     rank=idx,
                     champion=c["champion"],
                     icon_url=self.ddragon.get_icon_url(c["champion"]),
-                    presence=float(c.get("presence", 0.0)),
-                    winrate=float(c.get("winrate", 0.0)),
-                    games=int(c.get("games", 0)),
-                    score=float(c.get("score", 0.0)),
+                    presence=_safe_float(c.get("presence"), 0.0),
+                    winrate=_safe_float(c.get("winrate"), 0.0),
+                    games=_safe_int(c.get("games"), 0),
+                    score=_safe_float(c.get("score"), 0.0),
+                    wins=_safe_int(c.get("wins"), 0),
+                    losses=_safe_int(c.get("losses"), 0),
                 )
                 for idx, c in enumerate(rdata.get("champions", []), 1)
             ]
@@ -147,6 +212,8 @@ class AppState:
             )
 
         resp = RoleMetaResponse(season=season, league=league, patch=patch, roles=columns)
+        if len(self._meta_cache) >= 256:
+            self._meta_cache.pop(next(iter(self._meta_cache)))
         self._meta_cache[cache_key] = resp
         return resp
 
@@ -159,9 +226,7 @@ class AppState:
         patch: str = "All Patches",
         role: str | None = None,
     ) -> ChampionDetailResponse:
-        season_df = self.pro_all[self.pro_all["patch"].map(patch_season) == season].copy()
-        if season_df.empty:
-            season_df = self.pro_all.copy()
+        season_df = self._filter_season(self.pro_all, season)
 
         meta_df = season_df.copy()
         if league != "All Major":
@@ -170,48 +235,61 @@ class AppState:
         assigned_roles = self.roles.get(champion, ())
         primary_role = role or (assigned_roles[0].upper() if assigned_roles else "FLEX")
 
-        bullets = ChampionExplainer.explain_meta_champion(
-            champion,
-            patch,
-            None if league == "All Major" else league,
-            meta_df,
-            self.drafts,
-            self.changes,
-            self.roles,
-        )
+        target_patch = _safe_canonical_patch(patch)
+        explainer_patch = patch if _is_all_patches(patch) or target_patch is not None else "All Patches"
+        try:
+            bullets = ChampionExplainer.explain_meta_champion(
+                champion,
+                explainer_patch,
+                None if league == "All Major" else league,
+                meta_df,
+                self.drafts,
+                self.changes,
+                self.roles,
+            )
+        except Exception:
+            bullets = []
 
         tactical_drivers = [b for b in bullets if not b.startswith("Synergy with:")]
         synergy_profile = [b for b in bullets if b.startswith("Synergy with:")]
 
-        # Query telemetry for KPI badges
-        if patch == "All Patches":
+        # Query telemetry for KPI badges strictly scoped to meta_df and patch
+        if _is_all_patches(patch):
             c_stats = meta_df[meta_df["champion"] == champion]
-            if c_stats.empty:
-                c_stats = season_df[season_df["champion"] == champion]
         else:
-            c_stats = meta_df[(meta_df["champion"] == champion) & (meta_df["patch"].map(canonical_patch) == canonical_patch(patch))]
-            if c_stats.empty:
-                c_stats = season_df[(season_df["champion"] == champion) & (season_df["patch"].map(canonical_patch) == canonical_patch(patch))]
-        if c_stats.empty:
-            c_stats = season_df[season_df["champion"] == champion]
+            if target_patch is None:
+                c_stats = meta_df.iloc[0:0]
+            else:
+                patch_col = meta_df["_canon_patch"] if "_canon_patch" in meta_df.columns else meta_df["patch"].map(canonical_patch)
+                c_stats = meta_df[
+                    (meta_df["champion"] == champion)
+                    & (patch_col == target_patch)
+                ]
 
         if not c_stats.empty:
             c_coll = StatsAnalyzer.collapse_stats(c_stats)
             c_row = c_coll.iloc[0]
-            pres_val = float(c_row.get("presence", 0.0) or 0.0)
-            wr_val = float(c_row.get("winrate", 0.5) or 0.5)
-            games_val = int(c_row.get("games_played", 0) or 0)
-            gd15_val = float(c_row.get("avg_gd15", 0.0) or 0.0)
-            dpm_val = float(c_row.get("avg_dpm", 0.0) or 0.0)
+            pres_val = _safe_float(c_row.get("presence"), 0.0)
+            wr_val = _safe_float(c_row.get("winrate"), 0.5)
+            games_val = _safe_int(c_row.get("games_played"), 0)
+            gd15_val = _safe_float(c_row.get("avg_gd15"), 0.0)
+            dpm_val = _safe_float(c_row.get("avg_dpm"), 0.0)
+            wins_val = _safe_int(c_row.get("wins"), 0)
+            if games_val == 0:
+                wr_val = 0.0
+                wins_val = 0
+                losses_val = 0
+            else:
+                losses_val = max(0, games_val - wins_val)
         else:
-            pres_val, wr_val, games_val, gd15_val, dpm_val = 0.0, 0.5, 0, 0.0, 0.0
+            pres_val, wr_val, games_val, gd15_val, dpm_val, wins_val, losses_val = 0.0, 0.0, 0, 0.0, 0.0, 0, 0
 
         # Patch notes
         patch_notes = []
         if not self.changes.empty:
             c_changes = self.changes[self.changes["champion"] == champion]
             if season:
-                c_changes = c_changes[c_changes["patch"].map(patch_season) == season]
+                c_changes = self._filter_season(c_changes, season) if "_season" in c_changes.columns or "patch" in c_changes.columns else c_changes
             for _, r in c_changes.head(4).iterrows():
                 patch_notes.append(
                     PatchNoteItem(
@@ -228,17 +306,17 @@ class AppState:
             c_counters = MLEngine.get_top_counters(champion, role=None, min_games=3, top_n=3)
         for cnt in c_counters:
             opp_name = cnt.get("opponent", cnt.get("champion", "Unknown"))
-            g_cnt = int(cnt.get("games", 0))
-            opp_wr = float(cnt.get("opponent_winrate", 0.5))
-            w_cnt = int(cnt.get("wins", round(opp_wr * g_cnt)))
-            l_cnt = int(cnt.get("losses", max(0, g_cnt - w_cnt)))
+            g_cnt = _safe_int(cnt.get("games"), 0)
+            opp_wr = _safe_float(cnt.get("opponent_winrate"), 0.5)
+            w_cnt = _safe_int(cnt.get("wins"), round(opp_wr * g_cnt))
+            l_cnt = _safe_int(cnt.get("losses"), max(0, g_cnt - w_cnt))
             counters.append(
                 LaneCounterItem(
                     opponent=opp_name,
                     opponent_icon=self.ddragon.get_icon_url(opp_name),
                     role=str(cnt.get("role", primary_role)).upper(),
                     opponent_winrate=opp_wr,
-                    opponent_gd15=float(cnt.get("opponent_gd15", 0.0)),
+                    opponent_gd15=_safe_float(cnt.get("opponent_gd15"), 0.0),
                     games=g_cnt,
                     wins=w_cnt,
                     losses=l_cnt,
@@ -255,6 +333,8 @@ class AppState:
             kpi={
                 "total_games": games_val,
                 "winrate": wr_val,
+                "wins": wins_val,
+                "losses": losses_val,
                 "gd15": gd15_val,
                 "dpm": dpm_val,
                 "presence": pres_val,
@@ -267,21 +347,19 @@ class AppState:
 
     # ── Live Draft Assistant ─────────────────────────────────────────────────
     def evaluate_draft(self, req: DraftEvaluateRequest) -> DraftEvaluateResponse:
-        season_pro = self.pro_all[self.pro_all["patch"].map(patch_season) == req.season].copy()
-        if season_pro.empty:
-            season_pro = self.pro_all.copy()
-        season_drafts = self.drafts[self.drafts["patch"].map(patch_season) == req.season].copy()
-        if season_drafts.empty:
-            season_drafts = self.drafts.copy()
+        season_pro = self._filter_season(self.pro_all, req.season)
+        season_drafts = self._filter_season(self.drafts, req.season)
 
         # Subset by patch
-        if req.patch != "All Patches":
-            st_df = season_pro[season_pro["patch"] == req.patch].copy()
-            dr_df = season_drafts[season_drafts["patch"] == req.patch].copy()
-            if st_df.empty:
-                st_df = season_pro.copy()
-            if dr_df.empty:
-                dr_df = season_drafts.copy()
+        target_patch = _safe_canonical_patch(req.patch)
+        if target_patch is not None:
+            patch_col_st = season_pro["_canon_patch"] if "_canon_patch" in season_pro.columns else season_pro["patch"].map(canonical_patch)
+            st_match = season_pro[patch_col_st == target_patch]
+            st_df = st_match.copy() if not st_match.empty else season_pro.copy()
+
+            patch_col_dr = season_drafts["_canon_patch"] if "_canon_patch" in season_drafts.columns else season_drafts["patch"].map(canonical_patch)
+            dr_match = season_drafts[patch_col_dr == target_patch]
+            dr_df = dr_match.copy() if not dr_match.empty else season_drafts.copy()
         else:
             st_df = season_pro.copy()
             dr_df = season_drafts.copy()
@@ -291,17 +369,18 @@ class AppState:
             st_sub = st_df[st_df["league"] == req.league]
             dr_sub = dr_df[dr_df["league"] == req.league]
             if not st_sub.empty:
-                st_df = st_sub
+                st_df = st_sub.copy()
             if not dr_sub.empty:
-                dr_df = dr_sub
+                dr_df = dr_sub.copy()
         else:
             major_st = st_df[st_df["league"].isin(MAJOR_LEAGUES)]
             if not major_st.empty:
-                st_df = major_st
+                st_df = major_st.copy()
             major_dr = dr_df[dr_df["league"].isin(MAJOR_LEAGUES)]
             if not major_dr.empty:
-                dr_df = major_dr
-            st_df = StatsAnalyzer.collapse_stats(st_df)
+                dr_df = major_dr.copy()
+
+        st_df = StatsAnalyzer.collapse_stats(st_df)
 
         blue_dict = {f"ban{i}": req.blue.get(f"ban{i}") for i in range(1, 6)}
         blue_dict.update({f"pick{i}": req.blue.get(f"pick{i}") for i in range(1, 6)})
@@ -376,10 +455,11 @@ class AppState:
                     badge = f"REC #{idx}"
 
                 why_reasons = []
+                why_patch = target_patch or ("All Patches" if _is_all_patches(req.patch) else "All Patches")
                 try:
                     why_reasons = ChampionExplainer.draft_recommendation_reasons(
                         c_name,
-                        req.patch,
+                        why_patch,
                         league_arg,
                         st_df,
                         dr_df,
@@ -393,7 +473,7 @@ class AppState:
                     DraftRecommendationItem(
                         champion=c_name,
                         icon_url=self.ddragon.get_icon_url(c_name),
-                        presence=float(presence_val),
+                        presence=_safe_float(presence_val, 0.0),
                         reason=reason_str,
                         rank=idx,
                         tier=tier,
@@ -524,7 +604,7 @@ class AppState:
         if self.drafts.empty:
             return DraftPresetsResponse(season=season, presets=[])
 
-        season_df = self.drafts[self.drafts["patch"].map(patch_season) == season].copy()
+        season_df = self._filter_season(self.drafts, season)
         if season_df.empty:
             season_df = self.drafts.copy()
 
@@ -575,7 +655,7 @@ class AppState:
             b_team = str(b["teamname"]).strip()
             r_team = str(r["teamname"]).strip()
             lg = str(b["league"]).strip()
-            pt = canonical_patch(str(b["patch"]))
+            pt = _safe_canonical_patch(b["patch"]) or str(b["patch"]).strip()
             pair = frozenset([b_team, r_team])
             series_key = (lg, pt, pair)
 
@@ -675,19 +755,17 @@ class AppState:
 
     # ── Scouting Console ─────────────────────────────────────────────────────
     def get_scout_detail(self, champion: str, season: int = 16) -> ChampionScoutResponse:
-        season_pro = self.pro_all[self.pro_all["patch"].map(patch_season) == season].copy()
-        if season_pro.empty:
-            season_pro = self.pro_all.copy()
+        season_pro = self._filter_season(self.pro_all, season)
 
         champ_data = season_pro[season_pro["champion"] == champion]
         if not champ_data.empty:
             c_coll = StatsAnalyzer.collapse_stats(champ_data)
             c_row = c_coll.iloc[0]
-            total_games = int(c_row.get("games_played", 0) or 0)
-            pro_wr = float(c_row.get("winrate", 0.5) or 0.5)
-            avg_gd15 = float(c_row.get("avg_gd15", 0.0) or 0.0)
-            avg_dpm = float(c_row.get("avg_dpm", 0.0) or 0.0)
-            peak_presence = float(champ_data["presence"].max() if "presence" in champ_data.columns else 0.0)
+            total_games = _safe_int(c_row.get("games_played"), 0)
+            pro_wr = _safe_float(c_row.get("winrate"), 0.5)
+            avg_gd15 = _safe_float(c_row.get("avg_gd15"), 0.0)
+            avg_dpm = _safe_float(c_row.get("avg_dpm"), 0.0)
+            peak_presence = _safe_float(champ_data["presence"].max() if "presence" in champ_data.columns else 0.0, 0.0)
         else:
             total_games, pro_wr, avg_gd15, avg_dpm, peak_presence = 0, 0.5, 0.0, 0.0, 0.0
 
@@ -708,22 +786,22 @@ class AppState:
                 ("mobility", "Mobility / Safety"),
             ]
             for a_key, a_lbl in axis_defs:
-                ratings.append(RatingAxisItem(axis=a_key, label=a_lbl, score=int(prof.get(a_key, 5))))
+                ratings.append(RatingAxisItem(axis=a_key, label=a_lbl, score=_safe_int(prof.get(a_key, 5), 5)))
 
         # Top counters
         top_counters = []
         for c in MLEngine.get_top_counters(champion, top_n=3):
-            g_cnt = int(c.get("games", 0))
-            opp_wr = float(c.get("opponent_winrate", 0.5))
-            w_cnt = int(c.get("wins", round(opp_wr * g_cnt)))
-            l_cnt = int(c.get("losses", max(0, g_cnt - w_cnt)))
+            g_cnt = _safe_int(c.get("games"), 0)
+            opp_wr = _safe_float(c.get("opponent_winrate"), 0.5)
+            w_cnt = _safe_int(c.get("wins"), round(opp_wr * g_cnt))
+            l_cnt = _safe_int(c.get("losses"), max(0, g_cnt - w_cnt))
             top_counters.append(
                 LaneCounterItem(
                     opponent=c["opponent"],
                     opponent_icon=self.ddragon.get_icon_url(c["opponent"]),
                     role=c["role"].upper(),
                     opponent_winrate=opp_wr,
-                    opponent_gd15=float(c.get("opponent_gd15", 0.0)),
+                    opponent_gd15=_safe_float(c.get("opponent_gd15"), 0.0),
                     games=g_cnt,
                     wins=w_cnt,
                     losses=l_cnt,
@@ -737,9 +815,9 @@ class AppState:
                 TeammateSynergyItem(
                     teammate=s["teammate"],
                     teammate_icon=self.ddragon.get_icon_url(s["teammate"]),
-                    winrate=float(s["winrate"]),
-                    wr_lift=float(s["wr_lift"]),
-                    games=int(s["games"]),
+                    winrate=_safe_float(s["winrate"], 0.0),
+                    wr_lift=_safe_float(s["wr_lift"], 0.0),
+                    games=_safe_int(s["games"], 0),
                 )
             )
 
@@ -748,7 +826,7 @@ class AppState:
         if not self.changes.empty:
             c_changes = self.changes[self.changes["champion"] == champion]
             if season:
-                c_changes = c_changes[c_changes["patch"].map(patch_season) == season]
+                c_changes = self._filter_season(c_changes, season) if "_season" in c_changes.columns or "patch" in c_changes.columns else c_changes
             for _, r in c_changes.head(4).iterrows():
                 patch_notes.append(
                     PatchNoteItem(
@@ -773,9 +851,9 @@ class AppState:
                 patch_trend.append(
                     PatchTrendItem(
                         patch=str(row["patch"]),
-                        winrate=float(row["winrate"]),
-                        presence=float(row["presence"]),
-                        games_played=int(row["games_played"]),
+                        winrate=_safe_float(row["winrate"], 0.0),
+                        presence=_safe_float(row["presence"], 0.0),
+                        games_played=_safe_int(row["games_played"], 0),
                     )
                 )
 
@@ -802,25 +880,26 @@ class AppState:
     def get_leaderboard(
         self,
         season: int = 16,
-        patch: str = "All",
+        patch: str = "All Patches",
         role: str = "ALL",
         search: str = "",
         limit: int = 60,
     ) -> LeaderboardResponse:
-        season_pro = self.pro_all[self.pro_all["patch"].map(patch_season) == season].copy()
-        if season_pro.empty:
-            season_pro = self.pro_all.copy()
+        season_pro = self._filter_season(self.pro_all, season)
 
         table_data = season_pro.copy()
-        if patch != "All":
-            filtered_tbl = table_data[table_data["patch"].map(canonical_patch) == canonical_patch(patch)]
-            if not filtered_tbl.empty:
-                table_data = filtered_tbl
+        if not _is_all_patches(patch):
+            target_patch = _safe_canonical_patch(patch)
+            if target_patch is None:
+                table_data = table_data.iloc[0:0]
+            else:
+                patch_col = table_data["_canon_patch"] if "_canon_patch" in table_data.columns else table_data["patch"].map(canonical_patch)
+                table_data = table_data[patch_col == target_patch]
 
         table_data = StatsAnalyzer.collapse_stats(table_data)
 
-        if role != "ALL":
-            norm_r = UI_TO_ROLE.get(role, role.lower())
+        if role and role.strip().upper() != "ALL":
+            norm_r = UI_TO_ROLE.get(role.strip().upper(), role.strip().lower())
             valid_role_champs = {c for c, roles in self.roles.items() if norm_r in roles}
             table_data = table_data[table_data["champion"].isin(valid_role_champs)]
 
@@ -843,14 +922,14 @@ class AppState:
                         champion=c,
                         icon_url=self.ddragon.get_icon_url(c),
                         role=" / ".join(c_roles) or "—",
-                        games_played=int(r.get("games_played", 0) or 0),
-                        wins=int(r.get("wins", 0) or 0),
-                        bans=int(r.get("bans", 0) or 0),
-                        presence=float(r.get("presence", 0.0) or 0.0),
-                        winrate=float(r.get("winrate", 0.0) or 0.0),
-                        kda=float(r.get("kda", 0.0) or 0.0),
-                        avg_gd15=float(r.get("avg_gd15", 0.0) or 0.0),
-                        avg_dpm=float(r.get("avg_dpm", 0.0) or 0.0),
+                        games_played=_safe_int(r.get("games_played"), 0),
+                        wins=_safe_int(r.get("wins"), 0),
+                        bans=_safe_int(r.get("bans"), 0),
+                        presence=_safe_float(r.get("presence"), 0.0),
+                        winrate=_safe_float(r.get("winrate"), 0.0),
+                        kda=_safe_float(r.get("kda"), 0.0),
+                        avg_gd15=_safe_float(r.get("avg_gd15"), 0.0),
+                        avg_dpm=_safe_float(r.get("avg_dpm"), 0.0),
                     )
                 )
 

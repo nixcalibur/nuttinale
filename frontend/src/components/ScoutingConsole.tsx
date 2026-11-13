@@ -11,6 +11,7 @@ import type {
   ChampionScoutResponse,
 } from '../types';
 import { fetchScout } from '../api/client';
+import { RoleIcon } from './RoleIcon';
 
 interface ScoutingConsoleProps {
   season: number;
@@ -83,7 +84,7 @@ export const ScoutingConsole: React.FC<ScoutingConsoleProps> = ({
           />
         </div>
 
-        <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', paddingBottom: '4px' }}>
+        <div className="scout-chips-scroll">
           {filteredChamps.slice(0, 10).map((c) => (
             <button
               key={c.name}
@@ -98,6 +99,8 @@ export const ScoutingConsole: React.FC<ScoutingConsoleProps> = ({
               <img
                 src={c.icon_url}
                 alt={c.name}
+                loading="lazy"
+                referrerPolicy="no-referrer"
                 style={{ width: '18px', height: '18px', borderRadius: '3px' }}
               />
               {c.name}
@@ -121,11 +124,14 @@ export const ScoutingConsole: React.FC<ScoutingConsoleProps> = ({
               padding: '20px',
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px', marginBottom: '16px' }}>
+            {/* Champion Identity Header */}
+            <div className="scout-identity-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
                 <img
                   src={scoutData.icon_url}
                   alt={scoutData.champion}
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
                   style={{ width: '64px', height: '64px', borderRadius: '8px', border: '2px solid var(--color-accent)' }}
                 />
                 <div>
@@ -144,54 +150,59 @@ export const ScoutingConsole: React.FC<ScoutingConsoleProps> = ({
                           background: 'rgba(200, 155, 60, 0.15)',
                           color: 'var(--color-accent)',
                           border: '1px solid rgba(200, 155, 60, 0.3)',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
                         }}
                       >
-                        {r.toUpperCase()}
+                        <RoleIcon role={r} size={12} ariaHidden={true} />
+                        <span>{r.toUpperCase()}</span>
                       </span>
                     ))}
                   </div>
                 </div>
               </div>
+            </div>
 
-              <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-                <div className="kpi-card" style={{ minWidth: '100px' }}>
-                  <div className="kpi-lbl">WIN RATE</div>
-                  <div
-                    className="kpi-val"
-                    style={{
-                      color:
-                        (scoutData.kpi.winrate ?? 0.5) >= 0.5
-                          ? 'var(--color-success)'
-                          : 'var(--color-error)',
-                    }}
-                  >
-                    {((scoutData.kpi.winrate ?? 0.5) * 100).toFixed(1)}%
-                  </div>
+            {/* Full-Width Telemetry KPI Strip */}
+            <div className="kpi-strip scout-kpi-strip">
+              <div className="kpi-card">
+                <div className="kpi-lbl">WIN RATE</div>
+                <div
+                  className="kpi-val"
+                  style={{
+                    color:
+                      (scoutData.kpi.winrate ?? 0.5) >= 0.5
+                        ? 'var(--color-success)'
+                        : 'var(--color-error)',
+                  }}
+                >
+                  {((scoutData.kpi.winrate ?? 0.5) * 100).toFixed(1)}%
                 </div>
-                <div className="kpi-card" style={{ minWidth: '100px' }}>
-                  <div className="kpi-lbl">PEAK PRESENCE</div>
-                  <div className="kpi-val" style={{ color: 'var(--color-blue-team)' }}>
-                    {((scoutData.kpi.peak_presence ?? 0) * 100).toFixed(1)}%
-                  </div>
+              </div>
+              <div className="kpi-card">
+                <div className="kpi-lbl">PEAK PRESENCE</div>
+                <div className="kpi-val" style={{ color: 'var(--color-blue-team)' }}>
+                  {((scoutData.kpi.peak_presence ?? 0) * 100).toFixed(1)}%
                 </div>
-                <div className="kpi-card" style={{ minWidth: '100px' }}>
-                  <div className="kpi-lbl">GAMES</div>
-                  <div className="kpi-val">{scoutData.kpi.total_games ?? 0}</div>
-                </div>
-                <div className="kpi-card" style={{ minWidth: '100px' }}>
-                  <div className="kpi-lbl">AVG GD@15</div>
-                  <div
-                    className="kpi-val"
-                    style={{
-                      color:
-                        (scoutData.kpi.gd15 ?? 0) >= 0
-                          ? 'var(--color-success)'
-                          : 'var(--color-error)',
-                    }}
-                  >
-                    {(scoutData.kpi.gd15 ?? 0) > 0 ? '+' : ''}
-                    {Math.round(scoutData.kpi.gd15 ?? 0)}
-                  </div>
+              </div>
+              <div className="kpi-card">
+                <div className="kpi-lbl">GAMES</div>
+                <div className="kpi-val">{scoutData.kpi.total_games ?? 0}</div>
+              </div>
+              <div className="kpi-card">
+                <div className="kpi-lbl">AVG GD@15</div>
+                <div
+                  className="kpi-val"
+                  style={{
+                    color:
+                      (scoutData.kpi.gd15 ?? 0) >= 0
+                        ? 'var(--color-success)'
+                        : 'var(--color-error)',
+                  }}
+                >
+                  {(scoutData.kpi.gd15 ?? 0) > 0 ? '+' : ''}
+                  {Math.round(scoutData.kpi.gd15 ?? 0)}
                 </div>
               </div>
             </div>
@@ -261,7 +272,7 @@ export const ScoutingConsole: React.FC<ScoutingConsoleProps> = ({
           </div>
 
           {/* Dual Columns: Matchup Counters & Synergies */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
+          <div className="scout-dual-cols">
             {/* Direct Counters */}
             <div
               style={{
@@ -310,6 +321,8 @@ export const ScoutingConsole: React.FC<ScoutingConsoleProps> = ({
                         <img
                           src={c.opponent_icon}
                           alt={c.opponent}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
                           style={{ width: '32px', height: '32px', borderRadius: '4px' }}
                         />
                         <div>
@@ -382,6 +395,8 @@ export const ScoutingConsole: React.FC<ScoutingConsoleProps> = ({
                         <img
                           src={s.teammate_icon}
                           alt={s.teammate}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
                           style={{ width: '32px', height: '32px', borderRadius: '4px' }}
                         />
                         <div>

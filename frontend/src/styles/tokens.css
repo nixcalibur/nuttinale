@@ -1,6 +1,6 @@
 :root {
-  --font-display: 'Sora', sans-serif;
-  --font-body: 'Sora', sans-serif;
+  --font-display: 'Barlow', sans-serif;
+  --font-body: 'Plus Jakarta Sans', sans-serif;
   --font-outlier: var(--font-body);
   --color-paper: oklch(14% 0.02 270);
   --color-paper-2: oklch(17% 0.03 275);

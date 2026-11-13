@@ -1,4 +1,5 @@
 """FastAPI application entrypoint for LoL Pro Intelligence."""
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Query
@@ -33,10 +34,18 @@ app = FastAPI(
 )
 
 # Enable CORS for local Vite development server
+cors_origins = [
+    origin.strip()
+    for origin in os.getenv(
+        "CORS_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000",
+    ).split(",")
+    if origin.strip()
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=cors_origins,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -55,12 +64,12 @@ async def health():
 
 
 @app.get("/api/v1/filters", response_model=FilterOptionsResponse)
-async def get_filters():
+def get_filters():
     return app_state.get_filter_options()
 
 
 @app.get("/api/v1/meta", response_model=RoleMetaResponse)
-async def get_meta(
+def get_meta(
     season: int = Query(16, description="Season number (e.g. 15 or 16)"),
     league: str = Query("All Major", description="League filter"),
     patch: str = Query("All Patches", description="Patch filter"),
@@ -69,7 +78,7 @@ async def get_meta(
 
 
 @app.get("/api/v1/meta/{champion}", response_model=ChampionDetailResponse)
-async def get_meta_champion_detail(
+def get_meta_champion_detail(
     champion: str,
     season: int = Query(16, description="Season number"),
     league: str = Query("All Major", description="League filter"),
@@ -86,19 +95,19 @@ async def get_meta_champion_detail(
 
 
 @app.post("/api/v1/draft/evaluate", response_model=DraftEvaluateResponse)
-async def evaluate_draft(req: DraftEvaluateRequest):
+def evaluate_draft(req: DraftEvaluateRequest):
     return app_state.evaluate_draft(req)
 
 
 @app.get("/api/v1/draft/presets", response_model=DraftPresetsResponse)
-async def get_draft_presets(
+def get_draft_presets(
     season: int = Query(16, description="Season number (e.g. 15 or 16)"),
 ):
     return app_state.get_draft_presets(season=season)
 
 
 @app.get("/api/v1/scout/{champion}", response_model=ChampionScoutResponse)
-async def get_scout_champion(
+def get_scout_champion(
     champion: str,
     season: int = Query(16, description="Season number"),
 ):
@@ -106,9 +115,9 @@ async def get_scout_champion(
 
 
 @app.get("/api/v1/leaderboard", response_model=LeaderboardResponse)
-async def get_leaderboard(
+def get_leaderboard(
     season: int = Query(16, description="Season number"),
-    patch: str = Query("All", description="Patch filter"),
+    patch: str = Query("All Patches", description="Patch filter"),
     role: str = Query("ALL", description="Role filter"),
     search: str = Query("", description="Champion search text"),
     limit: int = Query(60, ge=1, le=200, description="Max rows to return"),

@@ -50,12 +50,29 @@ class APITests(unittest.TestCase):
         self.assertEqual(data["season"], 16)
         self.assertEqual(len(data["roles"]), 5)  # TOP, JG, MID, ADC, SUP
         for col in data["roles"]:
-            self.assertGreaterEqual(len(col["champions"]), 5)
+            # Verify full champion list per role (30+ champions per role)
+            self.assertGreater(len(col["champions"]), 20)
             first = col["champions"][0]
             self.assertIn("champion", first)
             self.assertIn("icon_url", first)
             self.assertIn("presence", first)
             self.assertIn("winrate", first)
+            self.assertIn("wins", first)
+            self.assertIn("losses", first)
+
+        # Single patch query with unplayed champions displaying 0% 0W-0L
+        resp_p = self.client.get("/api/v1/meta?season=16&league=LCK&patch=16.05")
+        self.assertEqual(resp_p.status_code, 200)
+        data_p = resp_p.json()
+        jg_col = next(c for c in data_p["roles"] if c["role_key"] == "jng")
+        # There must be unplayed champions with 0 games, 0 wins, 0 losses
+        unplayed = [c for c in jg_col["champions"] if c["games"] == 0]
+        self.assertGreater(len(unplayed), 0)
+        first_unplayed = unplayed[0]
+        self.assertEqual(first_unplayed["wins"], 0)
+        self.assertEqual(first_unplayed["losses"], 0)
+        self.assertEqual(first_unplayed["winrate"], 0.0)
+        self.assertEqual(first_unplayed["presence"], 0.0)
 
     def test_meta_champion_detail_endpoint(self):
         resp = self.client.get("/api/v1/meta/Aatrox?season=16&league=All+Major&patch=All+Patches")
@@ -64,6 +81,8 @@ class APITests(unittest.TestCase):
         self.assertEqual(data["champion"], "Aatrox")
         self.assertIn("icon_url", data)
         self.assertIn("kpi", data)
+        self.assertIn("wins", data["kpi"])
+        self.assertIn("losses", data["kpi"])
         self.assertIn("tactical_drivers", data)
         self.assertIn("counters", data)
         self.assertIn("patch_notes", data)
@@ -132,6 +151,20 @@ class APITests(unittest.TestCase):
         self.assertIn("presence", first_row)
         self.assertIn("winrate", first_row)
 
+        # Verify exact query format sent by LeaderboardView.tsx (All Patches & mixed-case All)
+        resp_all_patches = self.client.get("/api/v1/leaderboard?season=16&patch=All+Patches&role=All")
+        self.assertEqual(resp_all_patches.status_code, 200)
+        self.assertGreater(resp_all_patches.json()["total_count"], 0)
+
+        # Verify role-filtered requests (JUNGLE / SUPPORT)
+        resp_jg = self.client.get("/api/v1/leaderboard?season=16&patch=All+Patches&role=JUNGLE")
+        self.assertEqual(resp_jg.status_code, 200)
+        self.assertGreater(resp_jg.json()["total_count"], 0)
+
+        resp_sup = self.client.get("/api/v1/leaderboard?season=16&patch=All+Patches&role=SUPPORT")
+        self.assertEqual(resp_sup.status_code, 200)
+        self.assertGreater(resp_sup.json()["total_count"], 0)
+
     def test_draft_presets_endpoint(self):
         resp = self.client.get("/api/v1/draft/presets?season=16")
         self.assertEqual(resp.status_code, 200)
@@ -181,6 +214,44 @@ class APITests(unittest.TestCase):
             res_opt["win_probability"]["blue_win_prob"] - res_troll["win_probability"]["blue_win_prob"],
             0.05,
         )
+
+    def test_invalid_patch_handling(self):
+        resp_meta = self.client.get("/api/v1/meta?season=16&league=All+Major&patch=invalid")
+        self.assertEqual(resp_meta.status_code, 200)
+
+        resp_champ = self.client.get("/api/v1/meta/Ahri?season=16&league=All+Major&patch=invalid")
+        self.assertEqual(resp_champ.status_code, 200)
+        self.assertEqual(resp_champ.json()["kpi"]["total_games"], 0)
+
+        resp_lb = self.client.get("/api/v1/leaderboard?season=16&patch=invalid")
+        self.assertEqual(resp_lb.status_code, 200)
+        data_lb = resp_lb.json()
+        self.assertEqual(data_lb["total_count"], 0)
+        self.assertEqual(len(data_lb["rows"]), 0)
+
+    def test_unplayed_champion_detail_kpi_zeroes(self):
+        # Find an unplayed champion in meta on LCK patch 16.05
+        resp_meta = self.client.get("/api/v1/meta?season=16&league=LCK&patch=16.05")
+        self.assertEqual(resp_meta.status_code, 200)
+        data = resp_meta.json()
+        unplayed_champ = None
+        for col in data["roles"]:
+            for c in col["champions"]:
+                if c.get("games", 0) == 0:
+                    unplayed_champ = c["champion"]
+                    break
+            if unplayed_champ:
+                break
+
+        self.assertIsNotNone(unplayed_champ, "Expected at least one unplayed champion on patch 16.05")
+        resp_detail = self.client.get(f"/api/v1/meta/{unplayed_champ}?season=16&league=LCK&patch=16.05")
+        self.assertEqual(resp_detail.status_code, 200)
+        kpi = resp_detail.json()["kpi"]
+        self.assertEqual(kpi["total_games"], 0)
+        self.assertEqual(kpi["wins"], 0)
+        self.assertEqual(kpi["losses"], 0)
+        self.assertEqual(kpi["winrate"], 0.0)
+        self.assertEqual(kpi["presence"], 0.0)
 
     def test_static_spa_serving(self):
         resp = self.client.get("/")

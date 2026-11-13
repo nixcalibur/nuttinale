@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Search } from 'lucide-react';
 import type { LeaderboardResponse } from '../types';
 import { fetchLeaderboard } from '../api/client';
+import { RoleIcon, RoleIconGroup } from './RoleIcon';
 
 interface LeaderboardViewProps {
   season: number;
@@ -55,6 +56,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
       setSortAsc(false);
     }
   };
+  const toggleSort = handleSort;
 
   const sortedRows = useMemo(() => {
     if (!data) return [];
@@ -64,9 +66,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
     );
 
     rows.sort((a, b) => {
-      const vA = a[sortField];
-      const vB = b[sortField];
-      return sortAsc ? (vA > vB ? 1 : -1) : (vA < vB ? 1 : -1);
+      const diff = Number(a[sortField]) - Number(b[sortField]);
+      if (diff !== 0) return sortAsc ? diff : -diff;
+      return a.champion.localeCompare(b.champion);
     });
 
     return rows;
@@ -94,7 +96,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           marginBottom: '16px',
         }}
       >
-        <div className="role-tabs">
+        <div className="role-tabs" style={{ minWidth: 0, flexWrap: 'wrap' }}>
           {roleOptions.map((r) => (
             <button
               key={r}
@@ -102,19 +104,21 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               className={`role-tab-btn ${roleFilter === r ? 'active' : ''}`}
               onClick={() => setRoleFilter(r)}
             >
-              {r.toUpperCase()}
+              {r !== 'All' && <RoleIcon role={r} size={14} ariaHidden={true} />}
+              <span>{r.toUpperCase()}</span>
             </button>
           ))}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Search size={16} style={{ color: 'var(--color-muted)' }} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+          <Search size={16} style={{ color: 'var(--color-muted)', flexShrink: 0 }} />
           <input
             type="text"
             placeholder="Search champion..."
             className="grid-search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            style={{ minWidth: 0 }}
           />
         </div>
       </div>
@@ -128,10 +132,11 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           overflow: 'hidden',
         }}
       >
-        <div style={{ overflowX: 'auto', maxHeight: '640px' }}>
+        <div className="leaderboard-table-wrap" style={{ overflowX: 'auto', maxHeight: '640px' }}>
           <table
             style={{
               width: '100%',
+              minWidth: '720px',
               borderCollapse: 'collapse',
               fontSize: '0.82rem',
               textAlign: 'left',
@@ -155,37 +160,85 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                 <th style={{ padding: '10px 14px' }}>ROLE</th>
                 <th
                   style={{ padding: '10px 14px', cursor: 'pointer', textAlign: 'right' }}
-                  onClick={() => handleSort('games_played')}
+                  tabIndex={0}
+                  aria-sort={sortField === 'games_played' ? (sortAsc ? 'ascending' : 'descending') : 'none'}
+                  onClick={() => toggleSort('games_played')}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      toggleSort('games_played');
+                    }
+                  }}
                 >
                   GAMES {sortField === 'games_played' && (sortAsc ? '▲' : '▼')}
                 </th>
                 <th
                   style={{ padding: '10px 14px', cursor: 'pointer', textAlign: 'right' }}
-                  onClick={() => handleSort('winrate')}
+                  tabIndex={0}
+                  aria-sort={sortField === 'winrate' ? (sortAsc ? 'ascending' : 'descending') : 'none'}
+                  onClick={() => toggleSort('winrate')}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      toggleSort('winrate');
+                    }
+                  }}
                 >
                   WIN RATE {sortField === 'winrate' && (sortAsc ? '▲' : '▼')}
                 </th>
                 <th
                   style={{ padding: '10px 14px', cursor: 'pointer', textAlign: 'right' }}
-                  onClick={() => handleSort('presence')}
+                  tabIndex={0}
+                  aria-sort={sortField === 'presence' ? (sortAsc ? 'ascending' : 'descending') : 'none'}
+                  onClick={() => toggleSort('presence')}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      toggleSort('presence');
+                    }
+                  }}
                 >
                   PRESENCE {sortField === 'presence' && (sortAsc ? '▲' : '▼')}
                 </th>
                 <th
                   style={{ padding: '10px 14px', cursor: 'pointer', textAlign: 'right' }}
-                  onClick={() => handleSort('kda')}
+                  tabIndex={0}
+                  aria-sort={sortField === 'kda' ? (sortAsc ? 'ascending' : 'descending') : 'none'}
+                  onClick={() => toggleSort('kda')}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      toggleSort('kda');
+                    }
+                  }}
                 >
                   KDA {sortField === 'kda' && (sortAsc ? '▲' : '▼')}
                 </th>
                 <th
                   style={{ padding: '10px 14px', cursor: 'pointer', textAlign: 'right' }}
-                  onClick={() => handleSort('avg_gd15')}
+                  tabIndex={0}
+                  aria-sort={sortField === 'avg_gd15' ? (sortAsc ? 'ascending' : 'descending') : 'none'}
+                  onClick={() => toggleSort('avg_gd15')}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      toggleSort('avg_gd15');
+                    }
+                  }}
                 >
                   GD@15 {sortField === 'avg_gd15' && (sortAsc ? '▲' : '▼')}
                 </th>
                 <th
                   style={{ padding: '10px 14px', cursor: 'pointer', textAlign: 'right' }}
-                  onClick={() => handleSort('avg_dpm')}
+                  tabIndex={0}
+                  aria-sort={sortField === 'avg_dpm' ? (sortAsc ? 'ascending' : 'descending') : 'none'}
+                  onClick={() => toggleSort('avg_dpm')}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      toggleSort('avg_dpm');
+                    }
+                  }}
                 >
                   DPM {sortField === 'avg_dpm' && (sortAsc ? '▲' : '▼')}
                 </th>
@@ -216,19 +269,8 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
 
                   return (
                     <tr
-                      key={`${row.champion}-${row.role}-${idx}`}
-                      style={{
-                        borderBottom: '1px solid var(--color-rule)',
-                        transition: 'background-color 0.1s ease',
-                      }}
-                      onMouseEnter={(e) => {
-                        (e.currentTarget as HTMLTableRowElement).style.backgroundColor =
-                          'rgba(200, 155, 60, 0.05)';
-                      }}
-                      onMouseLeave={(e) => {
-                        (e.currentTarget as HTMLTableRowElement).style.backgroundColor =
-                          'transparent';
-                      }}
+                      key={`${row.champion}-${row.role}`}
+                      className="leaderboard-row"
                     >
                       <td style={{ padding: '8px 14px', fontWeight: 800, color: 'var(--color-muted)' }}>
                         #{idx + 1}
@@ -236,8 +278,11 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                       <td style={{ padding: '8px 14px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                           <img
+                            key={row.icon_url}
                             src={row.icon_url}
                             alt={row.champion}
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
                             style={{ width: '28px', height: '28px', borderRadius: '4px', objectFit: 'cover' }}
                             onError={(e) => {
                               (e.currentTarget as HTMLImageElement).style.display = 'none';
@@ -249,18 +294,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                         </div>
                       </td>
                       <td style={{ padding: '8px 14px' }}>
-                        <span
-                          style={{
-                            fontSize: '0.7rem',
-                            fontWeight: 700,
-                            padding: '2px 6px',
-                            borderRadius: '4px',
-                            background: 'var(--color-paper-3)',
-                            border: '1px solid var(--color-rule)',
-                          }}
-                        >
-                          {row.role.toUpperCase()}
-                        </span>
+                        <RoleIconGroup rolesStr={row.role} size={15} />
                       </td>
                       <td style={{ padding: '8px 14px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
                         {row.games_played}

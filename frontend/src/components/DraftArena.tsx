@@ -8,7 +8,6 @@ import {
 } from 'lucide-react';
 import type {
   ChampionRosterItem,
-  DraftEvaluateRequest,
   DraftEvaluateResponse,
   DraftSlotSelection,
   DraftPresetItem,
@@ -16,6 +15,7 @@ import type {
 } from '../types';
 import { evaluateDraft, fetchDraftPresets } from '../api/client';
 import { MatchupBoard } from './MatchupBoard';
+import { RoleIcon, toShortRoleKey } from './RoleIcon';
 
 interface DraftArenaProps {
   season: number;
@@ -110,15 +110,11 @@ function assignOptimalRoles(
     for (let rIdx = 0; rIdx < 5; rIdx++) {
       const cName = perm[rIdx];
       const cItem = champMap.get(cName);
-      const viableRoles = (cItem?.roles || []).map((r) => r.toLowerCase());
+      const viableRoles = cItem?.roles || [];
 
       const targetRole = rolesOrder[rIdx];
       const matchIdx = viableRoles.findIndex(
-        (r) =>
-          r === targetRole ||
-          (targetRole === 'jng' && (r === 'jg' || r === 'jungle')) ||
-          (targetRole === 'bot' && r === 'adc') ||
-          (targetRole === 'sup' && r === 'support')
+        (r) => toShortRoleKey(r) === targetRole
       );
 
       if (matchIdx !== -1) {
@@ -151,6 +147,262 @@ const TOURNAMENT_CATEGORIES = [
   'LCS',
   'REGIONAL',
 ];
+
+interface DraftTeamColumnProps {
+  side: 'Blue' | 'Red';
+  displayName: string;
+  firstSide: 'Blue' | 'Red';
+  slots: DraftSlotSelection;
+  activeStep: (typeof DRAFT_SEQUENCE)[number] | null | undefined;
+  has5Picks: boolean;
+  champMap: Map<string, ChampionRosterItem>;
+  selectedSwapSlot: { side: 'Blue' | 'Red'; index: number } | null;
+  draggedSlot: { side: 'Blue' | 'Red'; index: number } | null;
+  dragOverSlot: { side: 'Blue' | 'Red'; index: number } | null;
+  setDraggedSlot: (slot: { side: 'Blue' | 'Red'; index: number } | null) => void;
+  setDragOverSlot: (slot: { side: 'Blue' | 'Red'; index: number } | null) => void;
+  onSelectSlotTarget: (target: { side: 'Blue' | 'Red'; action: 'ban' | 'pick'; n: number }) => void;
+  onClearSlot: (side: 'Blue' | 'Red', action: 'ban' | 'pick', n: number) => void;
+  onSlotClickSwap: (side: 'Blue' | 'Red', index: number) => void;
+  onAutoSortRoles: (side: 'Blue' | 'Red') => void;
+  onSwapRoles: (side: 'Blue' | 'Red', i: number, j: number) => void;
+}
+
+const DraftTeamColumn: React.FC<DraftTeamColumnProps> = ({
+  side,
+  displayName,
+  firstSide,
+  slots,
+  activeStep,
+  has5Picks,
+  champMap,
+  selectedSwapSlot,
+  draggedSlot,
+  dragOverSlot,
+  setDraggedSlot,
+  setDragOverSlot,
+  onSelectSlotTarget,
+  onClearSlot,
+  onSlotClickSwap,
+  onAutoSortRoles,
+  onSwapRoles,
+}) => {
+  const isBlue = side === 'Blue';
+  const sideLower = isBlue ? 'blue' : 'red';
+  const prefix = isBlue ? 'b' : 'r';
+  const badgePrefix = isBlue ? 'B' : 'R';
+  const teamColor = isBlue ? 'var(--color-blue-team)' : 'var(--color-red-team)';
+  const pickOrderLabel = isBlue
+    ? (firstSide === 'Blue' ? 'FIRST PICK' : 'SECOND PICK')
+    : (firstSide === 'Red' ? 'FIRST PICK' : 'COUNTER PICK');
+
+  return (
+    <div className={`team-column ${sideLower}`}>
+      <div className="team-header">
+        <span style={{ color: teamColor }}>{displayName}</span>
+        <span style={{ fontSize: '0.74rem', color: 'var(--color-muted)' }}>
+          {pickOrderLabel}
+        </span>
+      </div>
+
+      {/* Bans Strip (1–3 • 4–5 with divider) */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--color-muted)', letterSpacing: '0.04em' }}>
+          BANS (1–3 • 4–5)
+        </span>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 8px 1fr 1fr', gap: '6px', alignItems: 'center' }}>
+        {[1, 2, 3].map((i) => {
+          const champ = slots[`ban${i}`];
+          const isSelected =
+            activeStep?.side === side &&
+            activeStep?.action === 'ban' &&
+            activeStep?.n === i;
+          const cObj = champ ? champMap.get(champ) : null;
+
+          return (
+            <div
+              key={`${prefix}-ban-${i}`}
+              onClick={() => onSelectSlotTarget({ side, action: 'ban', n: i })}
+              className={`lol-ban-slot ${sideLower} ${isSelected ? 'active' : ''} ${champ ? 'filled' : ''}`}
+              title={`${side} Ban ${i}: ${champ || 'Empty'}`}
+            >
+              {cObj ? (
+                <>
+                  <img src={cObj.icon_url} alt={champ!} className="lol-ban-img" referrerPolicy="no-referrer" />
+                  <div className="lol-ban-strike" />
+                </>
+              ) : (
+                <span className="lol-ban-badge-txt">{badgePrefix}{i}</span>
+              )}
+              {champ && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onClearSlot(side, 'ban', i);
+                  }}
+                  className="lol-slot-clear-btn"
+                >
+                  ×
+                </button>
+              )}
+            </div>
+          );
+        })}
+
+        <div style={{ width: '2px', height: '24px', background: 'var(--color-rule)', margin: 'auto' }} />
+
+        {[4, 5].map((i) => {
+          const champ = slots[`ban${i}`];
+          const isSelected =
+            activeStep?.side === side &&
+            activeStep?.action === 'ban' &&
+            activeStep?.n === i;
+          const cObj = champ ? champMap.get(champ) : null;
+
+          return (
+            <div
+              key={`${prefix}-ban-${i}`}
+              onClick={() => onSelectSlotTarget({ side, action: 'ban', n: i })}
+              className={`lol-ban-slot ${sideLower} ${isSelected ? 'active' : ''} ${champ ? 'filled' : ''}`}
+              title={`${side} Ban ${i}: ${champ || 'Empty'}`}
+            >
+              {cObj ? (
+                <>
+                  <img src={cObj.icon_url} alt={champ!} className="lol-ban-img" referrerPolicy="no-referrer" />
+                  <div className="lol-ban-strike" />
+                </>
+              ) : (
+                <span className="lol-ban-badge-txt">{badgePrefix}{i}</span>
+              )}
+              {champ && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onClearSlot(side, 'ban', i);
+                  }}
+                  className="lol-slot-clear-btn"
+                >
+                  ×
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Picks / Completed Role Lineup */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '10px' }}>
+        <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--color-muted)', letterSpacing: '0.04em' }}>
+          {has5Picks ? 'ROLE LINEUP (TOP • JG • MID • ADC • SUP)' : 'PICKS'}
+        </span>
+        {has5Picks && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <button
+              type="button"
+              className="subtab-btn"
+              onClick={() => onAutoSortRoles(side)}
+              style={{ fontSize: '0.65rem', padding: '2px 6px' }}
+              title="Auto-sort picks to standard TOP / JG / MID / ADC / SUP roles"
+            >
+              AUTO ROLES
+            </button>
+            <span style={{ fontSize: '0.68rem', color: 'var(--color-muted)', fontStyle: 'italic' }}>
+              DRAG TO SWAP
+            </span>
+          </div>
+        )}
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        {[1, 2, 3, 4, 5].map((i) => {
+          const champ = slots[`pick${i}`];
+          const isSelectedTurn =
+            activeStep?.side === side &&
+            activeStep?.action === 'pick' &&
+            activeStep?.n === i;
+          const isSwapSelected = selectedSwapSlot?.side === side && selectedSwapSlot.index === i - 1;
+          const isDragOver = dragOverSlot?.side === side && dragOverSlot.index === i - 1;
+          const cObj = champ ? champMap.get(champ) : null;
+          const roleName = STANDARD_ROLES[i - 1];
+
+          return (
+            <div
+              key={`${prefix}-pick-${i}`}
+              className={`slot-row ${isSelectedTurn ? 'active' : ''} ${champ ? 'draggable' : ''} ${isSwapSelected || isDragOver ? 'drag-over' : ''}`}
+              draggable={Boolean(champ)}
+              onDragStart={(e) => {
+                e.dataTransfer.setData('text/plain', `${side}:${i - 1}`);
+                setDraggedSlot({ side, index: i - 1 });
+              }}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragOverSlot({ side, index: i - 1 });
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (draggedSlot && draggedSlot.side === side) {
+                  onSwapRoles(side, draggedSlot.index, i - 1);
+                }
+                setDraggedSlot(null);
+                setDragOverSlot(null);
+              }}
+              onClick={() => {
+                if (has5Picks) {
+                  onSlotClickSwap(side, i - 1);
+                } else {
+                  onSelectSlotTarget({ side, action: 'pick', n: i });
+                }
+              }}
+              title={has5Picks ? 'Click to swap roles with another slot' : 'Click to select champion'}
+            >
+              <span className="slot-tag" style={{ color: teamColor }}>
+                {has5Picks ? (
+                  <>
+                    <RoleIcon role={roleName} size={11} ariaHidden={true} />
+                    <span>{roleName}</span>
+                  </>
+                ) : (
+                  `P${i}`
+                )}
+              </span>
+              {cObj ? (
+                <img src={cObj.icon_url} alt={champ!} className="slot-avatar" referrerPolicy="no-referrer" />
+              ) : (
+                <div className="slot-avatar" style={{ background: 'var(--color-paper-2)', border: '1px dashed var(--color-rule)' }} />
+              )}
+
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="slot-name" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {champ || (isSelectedTurn ? 'LOCKING IN...' : 'WAITING...')}
+                </div>
+                <div style={{ fontSize: '0.68rem', color: 'var(--color-muted)' }}>
+                  {side.toUpperCase()} {has5Picks ? roleName : `PICK ${i}`}
+                </div>
+              </div>
+
+              {champ && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onClearSlot(side, 'pick', i);
+                  }}
+                  className="lol-slot-clear-btn"
+                  title="Clear pick"
+                >
+                  ×
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
 
 export const DraftArena: React.FC<DraftArenaProps> = ({
   season,
@@ -220,6 +472,7 @@ export const DraftArena: React.FC<DraftArenaProps> = ({
   // Synchronous guard against double-clicks/rapid-clicks
   const lockedSetRef = useRef<Set<string>>(new Set());
   const lastLockedTurnRef = useRef<string>('');
+  const evalReqIdRef = useRef(0);
 
   const champMap = useMemo(() => {
     const m = new Map<string, ChampionRosterItem>();
@@ -364,9 +617,10 @@ export const DraftArena: React.FC<DraftArenaProps> = ({
   );
 
   const runEvaluation = useCallback(async () => {
+    const reqId = ++evalReqIdRef.current;
     setIsEvaluating(true);
     try {
-      const payload: DraftEvaluateRequest = {
+      const res = await evaluateDraft({
         season,
         league,
         patch,
@@ -375,13 +629,18 @@ export const DraftArena: React.FC<DraftArenaProps> = ({
         red: redSlots,
         blue_role_order: blueCustomRoles ? blueRoleOrder : null,
         red_role_order: redCustomRoles ? redRoleOrder : null,
-      };
-      const res = await evaluateDraft(payload);
-      setEvalResult(res);
+      });
+      if (reqId === evalReqIdRef.current) {
+        setEvalResult(res);
+      }
     } catch (err) {
-      console.error('Draft evaluate error:', err);
+      if (reqId === evalReqIdRef.current) {
+        console.error('Draft evaluate error:', err);
+      }
     } finally {
-      setIsEvaluating(false);
+      if (reqId === evalReqIdRef.current) {
+        setIsEvaluating(false);
+      }
     }
   }, [season, league, patch, firstSide, blueSlots, redSlots, blueCustomRoles, redCustomRoles, blueRoleOrder, redRoleOrder]);
 
@@ -572,15 +831,8 @@ export const DraftArena: React.FC<DraftArenaProps> = ({
     const list = champions.filter((c) => {
       if (q && !c.name.toLowerCase().includes(q)) return false;
       if (selectedRoleFilter !== 'ALL') {
-        const f = selectedRoleFilter.toLowerCase();
-        const cRoles = c.roles.map((r) => r.toLowerCase());
-        if (f === 'jgl' || f === 'jg' || f === 'jungle') {
-          if (!cRoles.some((r) => ['jgl', 'jng', 'jungle', 'jg'].includes(r))) return false;
-        } else if (f === 'bot' || f === 'adc') {
-          if (!cRoles.some((r) => ['bot', 'adc'].includes(r))) return false;
-        } else if (f === 'sup' || f === 'support') {
-          if (!cRoles.some((r) => ['sup', 'support'].includes(r))) return false;
-        } else if (!cRoles.includes(f)) {
+        const targetShort = toShortRoleKey(selectedRoleFilter);
+        if (targetShort && !c.roles.some((r) => toShortRoleKey(r) === targetShort)) {
           return false;
         }
       }
@@ -728,14 +980,14 @@ export const DraftArena: React.FC<DraftArenaProps> = ({
 
           {/* Search Input & Select Box */}
           <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'var(--color-paper-3)', border: '1px solid var(--color-rule)', borderRadius: '6px', padding: '0 8px', flex: '1', minWidth: '220px' }}>
-              <Search size={14} style={{ color: 'var(--color-muted)' }} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'var(--color-paper-3)', border: '1px solid var(--color-rule)', borderRadius: '6px', padding: '0 8px', flex: '1', minWidth: 0 }}>
+              <Search size={14} style={{ color: 'var(--color-muted)', flexShrink: 0 }} />
               <input
                 type="text"
                 placeholder="Search team, patch, match..."
                 value={presetSearchQuery}
                 onChange={(e) => setPresetSearchQuery(e.target.value)}
-                style={{ background: 'transparent', border: 'none', color: 'var(--color-ink)', outline: 'none', fontSize: '0.8rem', padding: '6px 0', width: '100%' }}
+                style={{ background: 'transparent', border: 'none', color: 'var(--color-ink)', outline: 'none', fontSize: '0.8rem', padding: '6px 0', width: '100%', minWidth: 0 }}
               />
             </div>
 
@@ -743,7 +995,7 @@ export const DraftArena: React.FC<DraftArenaProps> = ({
               className="preset-select"
               value={selectedPresetId}
               onChange={(e) => handleSelectPreset(e.target.value)}
-              style={{ flex: '2', minWidth: '300px' }}
+              style={{ flex: '2', minWidth: 0 }}
             >
               <option value="">
                 -- Load Pro Match Draft Preset ({filteredPresets.length} Matches Available) --
@@ -776,204 +1028,25 @@ export const DraftArena: React.FC<DraftArenaProps> = ({
       {/* Main 3-Column Draft Layout */}
       <div className="draft-columns">
         {/* ── Left Column: Blue Team ── */}
-        <div className="team-column blue">
-          <div className="team-header">
-            <span style={{ color: 'var(--color-blue-team)' }}>{blueDisplayName}</span>
-            <span style={{ fontSize: '0.74rem', color: 'var(--color-muted)' }}>
-              {firstSide === 'Blue' ? 'FIRST PICK' : 'SECOND PICK'}
-            </span>
-          </div>
-
-          {/* Bans Strip (1–3 • 4–5 with divider) */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--color-muted)', letterSpacing: '0.04em' }}>
-              BANS (1–3 • 4–5)
-            </span>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 8px 1fr 1fr', gap: '6px', alignItems: 'center' }}>
-            {[1, 2, 3].map((i) => {
-              const champ = blueSlots[`ban${i}`];
-              const isSelected =
-                activeStep?.side === 'Blue' &&
-                activeStep?.action === 'ban' &&
-                activeStep?.n === i;
-              const cObj = champ ? champMap.get(champ) : null;
-
-              return (
-                <div
-                  key={`b-ban-${i}`}
-                  onClick={() => setActiveSlotTarget({ side: 'Blue', action: 'ban', n: i })}
-                  className={`lol-ban-slot blue ${isSelected ? 'active' : ''} ${champ ? 'filled' : ''}`}
-                  title={`Blue Ban ${i}: ${champ || 'Empty'}`}
-                >
-                  {cObj ? (
-                    <>
-                      <img src={cObj.icon_url} alt={champ!} className="lol-ban-img" />
-                      <div className="lol-ban-strike" />
-                    </>
-                  ) : (
-                    <span className="lol-ban-badge-txt">B{i}</span>
-                  )}
-                  {champ && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleClearSlot('Blue', 'ban', i);
-                      }}
-                      className="lol-slot-clear-btn"
-                    >
-                      ×
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-
-            <div style={{ width: '2px', height: '24px', background: 'var(--color-rule)', margin: 'auto' }} />
-
-            {[4, 5].map((i) => {
-              const champ = blueSlots[`ban${i}`];
-              const isSelected =
-                activeStep?.side === 'Blue' &&
-                activeStep?.action === 'ban' &&
-                activeStep?.n === i;
-              const cObj = champ ? champMap.get(champ) : null;
-
-              return (
-                <div
-                  key={`b-ban-${i}`}
-                  onClick={() => setActiveSlotTarget({ side: 'Blue', action: 'ban', n: i })}
-                  className={`lol-ban-slot blue ${isSelected ? 'active' : ''} ${champ ? 'filled' : ''}`}
-                  title={`Blue Ban ${i}: ${champ || 'Empty'}`}
-                >
-                  {cObj ? (
-                    <>
-                      <img src={cObj.icon_url} alt={champ!} className="lol-ban-img" />
-                      <div className="lol-ban-strike" />
-                    </>
-                  ) : (
-                    <span className="lol-ban-badge-txt">B{i}</span>
-                  )}
-                  {champ && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleClearSlot('Blue', 'ban', i);
-                      }}
-                      className="lol-slot-clear-btn"
-                    >
-                      ×
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Picks / Completed Role Lineup */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '10px' }}>
-            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--color-muted)', letterSpacing: '0.04em' }}>
-              {blueHas5Picks ? 'ROLE LINEUP (TOP • JG • MID • ADC • SUP)' : 'PICKS'}
-            </span>
-            {blueHas5Picks && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <button
-                  type="button"
-                  className="subtab-btn"
-                  onClick={() => autoSortRoles('Blue')}
-                  style={{ fontSize: '0.65rem', padding: '2px 6px' }}
-                  title="Auto-sort picks to standard TOP / JG / MID / ADC / SUP roles"
-                >
-                  AUTO ROLES
-                </button>
-                <span style={{ fontSize: '0.68rem', color: 'var(--color-muted)', fontStyle: 'italic' }}>
-                  DRAG TO SWAP
-                </span>
-              </div>
-            )}
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {[1, 2, 3, 4, 5].map((i) => {
-              const champ = blueSlots[`pick${i}`];
-              const isSelectedTurn =
-                activeStep?.side === 'Blue' &&
-                activeStep?.action === 'pick' &&
-                activeStep?.n === i;
-              const isSwapSelected = selectedSwapSlot?.side === 'Blue' && selectedSwapSlot.index === i - 1;
-              const cObj = champ ? champMap.get(champ) : null;
-              const roleName = STANDARD_ROLES[i - 1];
-
-              const isDragOver = dragOverSlot?.side === 'Blue' && dragOverSlot.index === i - 1;
-
-              return (
-                <div
-                  key={`b-pick-${i}`}
-                  className={`slot-row ${isSelectedTurn ? 'active' : ''} ${champ ? 'draggable' : ''} ${isSwapSelected || isDragOver ? 'drag-over' : ''}`}
-                  draggable={Boolean(champ)}
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData('text/plain', `Blue:${i - 1}`);
-                    setDraggedSlot({ side: 'Blue', index: i - 1 });
-                  }}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setDragOverSlot({ side: 'Blue', index: i - 1 });
-                  }}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    if (draggedSlot && draggedSlot.side === 'Blue') {
-                      swapRoles('Blue', draggedSlot.index, i - 1);
-                    }
-                    setDraggedSlot(null);
-                    setDragOverSlot(null);
-                  }}
-                  onClick={() => {
-                    if (blueHas5Picks) {
-                      handleSlotClickSwap('Blue', i - 1);
-                    } else {
-                      setActiveSlotTarget({ side: 'Blue', action: 'pick', n: i });
-                    }
-                  }}
-                  title={blueHas5Picks ? 'Click to swap roles with another slot' : 'Click to select champion'}
-                >
-                  <span className="slot-tag" style={{ color: 'var(--color-blue-team)' }}>
-                    {blueHas5Picks ? roleName : `P${i}`}
-                  </span>
-                  {cObj ? (
-                    <img src={cObj.icon_url} alt={champ!} className="slot-avatar" />
-                  ) : (
-                    <div className="slot-avatar" style={{ background: 'var(--color-paper-2)', border: '1px dashed var(--color-rule)' }} />
-                  )}
-
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div className="slot-name" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {champ || (isSelectedTurn ? 'LOCKING IN...' : 'WAITING...')}
-                    </div>
-                    <div style={{ fontSize: '0.68rem', color: 'var(--color-muted)' }}>
-                      BLUE {blueHas5Picks ? roleName : `PICK ${i}`}
-                    </div>
-                  </div>
-
-                  {champ && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleClearSlot('Blue', 'pick', i);
-                      }}
-                      className="lol-slot-clear-btn"
-                      title="Clear pick"
-                    >
-                      ×
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <DraftTeamColumn
+          side="Blue"
+          displayName={blueDisplayName}
+          firstSide={firstSide}
+          slots={blueSlots}
+          activeStep={activeStep}
+          has5Picks={blueHas5Picks}
+          champMap={champMap}
+          selectedSwapSlot={selectedSwapSlot}
+          draggedSlot={draggedSlot}
+          dragOverSlot={dragOverSlot}
+          setDraggedSlot={setDraggedSlot}
+          setDragOverSlot={setDragOverSlot}
+          onSelectSlotTarget={setActiveSlotTarget}
+          onClearSlot={handleClearSlot}
+          onSlotClickSwap={handleSlotClickSwap}
+          onAutoSortRoles={autoSortRoles}
+          onSwapRoles={swapRoles}
+        />
 
         {/* ── Center Column: Turn Command Banner, Snake & Highlighted Champion Pool ── */}
         <div className="draft-center">
@@ -1056,7 +1129,8 @@ export const DraftArena: React.FC<DraftArenaProps> = ({
                     className={`role-tab-btn ${selectedRoleFilter === r ? 'active' : ''}`}
                     onClick={() => setSelectedRoleFilter(r)}
                   >
-                    {r}
+                    {r !== 'ALL' && <RoleIcon role={r} size={13} ariaHidden={true} />}
+                    <span>{r}</span>
                   </button>
                 ))}
               </div>
@@ -1100,7 +1174,7 @@ export const DraftArena: React.FC<DraftArenaProps> = ({
                     )}
 
                     <div className="cs-avatar-wrap">
-                      <img src={c.icon_url} alt={c.name} className="cs-avatar" loading="lazy" />
+                      <img src={c.icon_url} alt={c.name} className="cs-avatar" loading="lazy" referrerPolicy="no-referrer" />
                       {isTaken && <div className="cs-strike" />}
                     </div>
 
@@ -1116,7 +1190,7 @@ export const DraftArena: React.FC<DraftArenaProps> = ({
                 <div className="cs-selected-info">
                   {stagedChampObj ? (
                     <>
-                      <img src={stagedChampObj.icon_url} alt={stagedChampObj.name} className="cs-sel-icon" />
+                      <img src={stagedChampObj.icon_url} alt={stagedChampObj.name} className="cs-sel-icon" referrerPolicy="no-referrer" />
                       <div className="cs-sel-meta">
                         <div className="cs-sel-top">
                           <span className="cs-sel-name">{stagedChampObj.name}</span>
@@ -1151,203 +1225,25 @@ export const DraftArena: React.FC<DraftArenaProps> = ({
         </div>
 
         {/* ── Right Column: Red Team ── */}
-        <div className="team-column red">
-          <div className="team-header">
-            <span style={{ color: 'var(--color-red-team)' }}>{redDisplayName}</span>
-            <span style={{ fontSize: '0.74rem', color: 'var(--color-muted)' }}>
-              {firstSide === 'Red' ? 'FIRST PICK' : 'COUNTER PICK'}
-            </span>
-          </div>
-
-          {/* Bans Strip (1–3 • 4–5 with divider) */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--color-muted)', letterSpacing: '0.04em' }}>
-              BANS (1–3 • 4–5)
-            </span>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 8px 1fr 1fr', gap: '6px', alignItems: 'center' }}>
-            {[1, 2, 3].map((i) => {
-              const champ = redSlots[`ban${i}`];
-              const isSelected =
-                activeStep?.side === 'Red' &&
-                activeStep?.action === 'ban' &&
-                activeStep?.n === i;
-              const cObj = champ ? champMap.get(champ) : null;
-
-              return (
-                <div
-                  key={`r-ban-${i}`}
-                  onClick={() => setActiveSlotTarget({ side: 'Red', action: 'ban', n: i })}
-                  className={`lol-ban-slot red ${isSelected ? 'active' : ''} ${champ ? 'filled' : ''}`}
-                  title={`Red Ban ${i}: ${champ || 'Empty'}`}
-                >
-                  {cObj ? (
-                    <>
-                      <img src={cObj.icon_url} alt={champ!} className="lol-ban-img" />
-                      <div className="lol-ban-strike" />
-                    </>
-                  ) : (
-                    <span className="lol-ban-badge-txt">R{i}</span>
-                  )}
-                  {champ && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleClearSlot('Red', 'ban', i);
-                      }}
-                      className="lol-slot-clear-btn"
-                    >
-                      ×
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-
-            <div style={{ width: '2px', height: '24px', background: 'var(--color-rule)', margin: 'auto' }} />
-
-            {[4, 5].map((i) => {
-              const champ = redSlots[`ban${i}`];
-              const isSelected =
-                activeStep?.side === 'Red' &&
-                activeStep?.action === 'ban' &&
-                activeStep?.n === i;
-              const cObj = champ ? champMap.get(champ) : null;
-
-              return (
-                <div
-                  key={`r-ban-${i}`}
-                  onClick={() => setActiveSlotTarget({ side: 'Red', action: 'ban', n: i })}
-                  className={`lol-ban-slot red ${isSelected ? 'active' : ''} ${champ ? 'filled' : ''}`}
-                  title={`Red Ban ${i}: ${champ || 'Empty'}`}
-                >
-                  {cObj ? (
-                    <>
-                      <img src={cObj.icon_url} alt={champ!} className="lol-ban-img" />
-                      <div className="lol-ban-strike" />
-                    </>
-                  ) : (
-                    <span className="lol-ban-badge-txt">R{i}</span>
-                  )}
-                  {champ && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleClearSlot('Red', 'ban', i);
-                      }}
-                      className="lol-slot-clear-btn"
-                    >
-                      ×
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Picks / Completed Role Lineup */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '10px' }}>
-            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--color-muted)', letterSpacing: '0.04em' }}>
-              {redHas5Picks ? 'ROLE LINEUP (TOP • JG • MID • ADC • SUP)' : 'PICKS'}
-            </span>
-            {redHas5Picks && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <button
-                  type="button"
-                  className="subtab-btn"
-                  onClick={() => autoSortRoles('Red')}
-                  style={{ fontSize: '0.65rem', padding: '2px 6px' }}
-                  title="Auto-sort picks to standard TOP / JG / MID / ADC / SUP roles"
-                >
-                  AUTO ROLES
-                </button>
-                <span style={{ fontSize: '0.68rem', color: 'var(--color-muted)', fontStyle: 'italic' }}>
-                  DRAG TO SWAP
-                </span>
-              </div>
-            )}
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {[1, 2, 3, 4, 5].map((i) => {
-              const champ = redSlots[`pick${i}`];
-              const isSelectedTurn =
-                activeStep?.side === 'Red' &&
-                activeStep?.action === 'pick' &&
-                activeStep?.n === i;
-              const isSwapSelected = selectedSwapSlot?.side === 'Red' && selectedSwapSlot.index === i - 1;
-              const isDragOver = dragOverSlot?.side === 'Red' && dragOverSlot.index === i - 1;
-              const cObj = champ ? champMap.get(champ) : null;
-              const roleName = STANDARD_ROLES[i - 1];
-
-              return (
-                <div
-                  key={`r-pick-${i}`}
-                  className={`slot-row ${isSelectedTurn ? 'active' : ''} ${champ ? 'draggable' : ''} ${isSwapSelected || isDragOver ? 'drag-over' : ''}`}
-                  draggable={Boolean(champ)}
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData('text/plain', `Red:${i - 1}`);
-                    setDraggedSlot({ side: 'Red', index: i - 1 });
-                  }}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setDragOverSlot({ side: 'Red', index: i - 1 });
-                  }}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    if (draggedSlot && draggedSlot.side === 'Red') {
-                      swapRoles('Red', draggedSlot.index, i - 1);
-                    }
-                    setDraggedSlot(null);
-                    setDragOverSlot(null);
-                  }}
-                  onClick={() => {
-                    if (redHas5Picks) {
-                      handleSlotClickSwap('Red', i - 1);
-                    } else {
-                      setActiveSlotTarget({ side: 'Red', action: 'pick', n: i });
-                    }
-                  }}
-                  title={redHas5Picks ? 'Click to swap roles with another slot' : 'Click to select champion'}
-                >
-                  <span className="slot-tag" style={{ color: 'var(--color-red-team)' }}>
-                    {redHas5Picks ? roleName : `P${i}`}
-                  </span>
-                  {cObj ? (
-                    <img src={cObj.icon_url} alt={champ!} className="slot-avatar" />
-                  ) : (
-                    <div className="slot-avatar" style={{ background: 'var(--color-paper-2)', border: '1px dashed var(--color-rule)' }} />
-                  )}
-
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div className="slot-name" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {champ || (isSelectedTurn ? 'LOCKING IN...' : 'WAITING...')}
-                    </div>
-                    <div style={{ fontSize: '0.68rem', color: 'var(--color-muted)' }}>
-                      RED {redHas5Picks ? roleName : `PICK ${i}`}
-                    </div>
-                  </div>
-
-                  {champ && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleClearSlot('Red', 'pick', i);
-                      }}
-                      className="lol-slot-clear-btn"
-                      title="Clear pick"
-                    >
-                      ×
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <DraftTeamColumn
+          side="Red"
+          displayName={redDisplayName}
+          firstSide={firstSide}
+          slots={redSlots}
+          activeStep={activeStep}
+          has5Picks={redHas5Picks}
+          champMap={champMap}
+          selectedSwapSlot={selectedSwapSlot}
+          draggedSlot={draggedSlot}
+          dragOverSlot={dragOverSlot}
+          setDraggedSlot={setDraggedSlot}
+          setDragOverSlot={setDragOverSlot}
+          onSelectSlotTarget={setActiveSlotTarget}
+          onClearSlot={handleClearSlot}
+          onSlotClickSwap={handleSlotClickSwap}
+          onAutoSortRoles={autoSortRoles}
+          onSwapRoles={swapRoles}
+        />
       </div>
 
       {/* Post-Draft Matchup Synthesis & Interactive Visual Counter Web */}
@@ -1385,16 +1281,16 @@ export const DraftArena: React.FC<DraftArenaProps> = ({
           </div>
 
           <p style={{ fontSize: '0.86rem', color: 'var(--color-ink)', lineHeight: '1.5', margin: '0 0 16px 0' }}>
-            {(evalResult.verdict as any).verdict_summary || 'Head-to-head match simulation calculated with empirical synergies and counter interactions.'}
+            {evalResult.verdict.verdict_summary || 'Head-to-head match simulation calculated with empirical synergies and counter interactions.'}
           </p>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+          <div className="verdict-advantages-grid">
             <div style={{ background: 'var(--color-paper-3)', padding: '14px', borderRadius: '6px', border: '1px solid var(--color-rule)' }}>
               <div style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--color-blue-team)', marginBottom: '8px' }}>
                 {blueDisplayName.toUpperCase()} ADVANTAGES
               </div>
               <ul style={{ margin: 0, paddingLeft: '16px', fontSize: '0.78rem', lineHeight: '1.5', color: 'var(--color-ink)' }}>
-                {((evalResult.verdict as any).blue?.advantages || (evalResult.verdict as any).tactical_notes?.filter((_: any, i: number) => i % 2 === 0) || []).map((adv: string, idx: number) => (
+                {(evalResult.verdict.blue?.advantages || evalResult.verdict.tactical_notes?.filter((_, i) => i % 2 === 0) || []).map((adv: string, idx: number) => (
                   <li key={idx}>{adv}</li>
                 ))}
               </ul>
@@ -1405,7 +1301,7 @@ export const DraftArena: React.FC<DraftArenaProps> = ({
                 {redDisplayName.toUpperCase()} ADVANTAGES
               </div>
               <ul style={{ margin: 0, paddingLeft: '16px', fontSize: '0.78rem', lineHeight: '1.5', color: 'var(--color-ink)' }}>
-                {((evalResult.verdict as any).red?.advantages || (evalResult.verdict as any).tactical_notes?.filter((_: any, i: number) => i % 2 !== 0) || []).map((adv: string, idx: number) => (
+                {(evalResult.verdict.red?.advantages || evalResult.verdict.tactical_notes?.filter((_, i) => i % 2 !== 0) || []).map((adv: string, idx: number) => (
                   <li key={idx}>{adv}</li>
                 ))}
               </ul>
