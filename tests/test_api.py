@@ -129,6 +129,27 @@ class APITests(unittest.TestCase):
         self.assertIsNotNone(data["relationships"])
         self.assertTrue(data["win_probability"]["is_calibrated_ml"])
 
+    def test_draft_evaluate_excludes_fearless_locked(self):
+        base_payload = {
+            "season": 16,
+            "league": "All Major",
+            "patch": "All Patches",
+            "first_side": "Blue",
+            "blue": {},
+            "red": {},
+        }
+        resp1 = self.client.post("/api/v1/draft/evaluate", json=base_payload)
+        self.assertEqual(resp1.status_code, 200)
+        recs1 = [r["champion"] for r in resp1.json()["recommendations"]]
+        self.assertTrue(len(recs1) > 0)
+
+        locked_payload = {**base_payload, "fearless_locked": recs1[:5]}
+        resp2 = self.client.post("/api/v1/draft/evaluate", json=locked_payload)
+        self.assertEqual(resp2.status_code, 200)
+        recs2 = [r["champion"] for r in resp2.json()["recommendations"]]
+        self.assertTrue(len(recs2) > 0)
+        self.assertTrue(set(recs1[:5]).isdisjoint(set(recs2)))
+
     def test_scout_champion_endpoint(self):
         resp = self.client.get("/api/v1/scout/Aatrox?season=16")
         self.assertEqual(resp.status_code, 200)
@@ -171,6 +192,8 @@ class APITests(unittest.TestCase):
         data = resp.json()
         self.assertEqual(data["season"], 16)
         self.assertGreater(len(data["presets"]), 0)
+        self.assertLessEqual(len(data["presets"]), 100)
+        self.assertGreater(data["total_count"], 100)
         first_preset = data["presets"][0]
         self.assertIn("game_id", first_preset)
         self.assertIn("label", first_preset)
@@ -178,10 +201,63 @@ class APITests(unittest.TestCase):
         self.assertIn("tournament_category", first_preset)
         self.assertIn("blue_team", first_preset)
         self.assertIn("red_team", first_preset)
-        self.assertIn("blue", first_preset)
-        self.assertIn("red", first_preset)
-        self.assertEqual(len([k for k in first_preset["blue"] if k.startswith("pick")]), 5)
-        self.assertEqual(len([k for k in first_preset["red"] if k.startswith("pick")]), 5)
+        self.assertNotIn("blue", first_preset)
+        self.assertNotIn("red", first_preset)
+
+        page2_resp = self.client.get("/api/v1/draft/presets?season=16&offset=100&limit=100")
+        self.assertEqual(page2_resp.status_code, 200)
+        page2 = page2_resp.json()
+        self.assertEqual(page2["total_count"], data["total_count"])
+        self.assertGreater(len(page2["presets"]), 0)
+        self.assertLessEqual(len(page2["presets"]), 100)
+        first_page_ids = {p["game_id"] for p in data["presets"]}
+        second_page_ids = {p["game_id"] for p in page2["presets"]}
+        self.assertTrue(first_page_ids.isdisjoint(second_page_ids))
+
+    def test_draft_preset_detail_endpoint(self):
+        list_resp = self.client.get("/api/v1/draft/presets?season=16")
+        self.assertEqual(list_resp.status_code, 200)
+        game_id = list_resp.json()["presets"][0]["game_id"]
+
+        detail_resp = self.client.get(f"/api/v1/draft/presets/{game_id}")
+        self.assertEqual(detail_resp.status_code, 200)
+        detail = detail_resp.json()
+        self.assertEqual(detail["game_id"], game_id)
+        self.assertEqual(len([k for k in detail["blue"] if k.startswith("pick")]), 5)
+        self.assertEqual(len([k for k in detail["red"] if k.startswith("pick")]), 5)
+
+        missing_resp = self.client.get("/api/v1/draft/presets/nonexistent-game-id-999")
+        self.assertEqual(missing_resp.status_code, 404)
+
+    def test_draft_preset_detail_includes_earlier_fearless_picks(self):
+        g3_list = self.client.get("/api/v1/draft/presets?season=16&q=Game+3&limit=20")
+        self.assertEqual(g3_list.status_code, 200)
+        g3_presets = g3_list.json()["presets"]
+        self.assertGreater(len(g3_presets), 0)
+
+        found = None
+        for item in g3_presets:
+            detail_resp = self.client.get(f"/api/v1/draft/presets/{item['game_id']}")
+            self.assertEqual(detail_resp.status_code, 200)
+            detail = detail_resp.json()
+            if detail.get("fearless_locked"):
+                found = detail
+                break
+
+        self.assertIsNotNone(found, "Expected at least one Game 3 preset with fearless_locked")
+        self.assertEqual(len(found["fearless_locked"]), 20)
+        own_picks = {
+            found["blue"][f"pick{i}"] for i in range(1, 6)
+        } | {
+            found["red"][f"pick{i}"] for i in range(1, 6)
+        }
+        self.assertTrue(own_picks.isdisjoint(set(found["fearless_locked"])))
+
+        g1_list = self.client.get("/api/v1/draft/presets?season=16&q=Game+1&limit=5")
+        self.assertEqual(g1_list.status_code, 200)
+        g1_id = g1_list.json()["presets"][0]["game_id"]
+        g1_detail = self.client.get(f"/api/v1/draft/presets/{g1_id}").json()
+        self.assertEqual(g1_detail["fearless_locked"], [])
 
     def test_draft_role_swap_updates_win_probability(self):
         # Optimal roles
@@ -252,6 +328,36 @@ class APITests(unittest.TestCase):
         self.assertEqual(kpi["losses"], 0)
         self.assertEqual(kpi["winrate"], 0.0)
         self.assertEqual(kpi["presence"], 0.0)
+
+    def test_meta_champion_includes_synergies_and_patch_trend(self):
+        resp = self.client.get("/api/v1/meta/Aatrox?season=16&league=All+Major&patch=All+Patches")
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertIn("top_synergies", data)
+        self.assertIn("patch_trend", data)
+        self.assertIsInstance(data["top_synergies"], list)
+        self.assertIsInstance(data["patch_trend"], list)
+        self.assertGreater(len(data["patch_trend"]), 0)
+
+    def test_team_scouting_endpoints(self):
+        list_resp = self.client.get("/api/v1/scout/teams/list?season=16&league=LCK")
+        self.assertEqual(list_resp.status_code, 200)
+        list_data = list_resp.json()
+        self.assertEqual(list_data["season"], 16)
+        self.assertEqual(list_data["league"], "LCK")
+        self.assertGreater(len(list_data["teams"]), 0)
+
+        team_name = list_data["teams"][0]
+        detail_resp = self.client.get(f"/api/v1/scout/team/{team_name}?season=16&league=LCK")
+        self.assertEqual(detail_resp.status_code, 200)
+        team_data = detail_resp.json()
+        self.assertEqual(team_data["team"], team_name)
+        self.assertGreater(team_data["total_games"], 0)
+        self.assertEqual(team_data["wins"] + team_data["losses"], team_data["total_games"])
+        self.assertGreater(len(team_data["priority_picks"]), 0)
+        self.assertGreater(len(team_data["bans_against_team"]), 0)
+        self.assertGreater(len(team_data["players"]), 0)
+        self.assertGreater(len(team_data["players"][0]["champion_pool"]), 0)
 
     def test_static_spa_serving(self):
         resp = self.client.get("/")

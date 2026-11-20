@@ -81,6 +81,19 @@ export interface ChampionDetailKpi {
   [key: string]: number;
 }
 
+export interface RecentGameItem {
+  date: string;
+  league: string;
+  patch: string;
+  playername: string;
+  teamname: string;
+  opponent_team: string;
+  result: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+}
+
 export interface ChampionDetailResponse {
   champion: string;
   icon_url: string;
@@ -93,6 +106,9 @@ export interface ChampionDetailResponse {
   synergy_profile: string[];
   patch_notes: PatchNoteItem[];
   counters: LaneCounterItem[];
+  recent_games: RecentGameItem[];
+  top_synergies?: TeammateSynergyItem[];
+  patch_trend?: PatchTrendItem[];
 }
 
 export interface DraftSlotSelection {
@@ -108,6 +124,7 @@ export interface DraftEvaluateRequest {
   red: DraftSlotSelection;
   blue_role_order?: string[] | null;
   red_role_order?: string[] | null;
+  fearless_locked?: string[];
 }
 
 export interface DraftRecommendationItem {
@@ -243,6 +260,19 @@ export interface DraftRelationships {
   counters?: Array<{ champion: string; target: string; advantage: string }>;
 }
 
+export interface DraftPresetSummary {
+  game_id: string;
+  label: string;
+  league: string;
+  patch: string;
+  split?: string;
+  playoffs?: boolean;
+  stage?: string;
+  tournament_category?: string;
+  blue_team: string;
+  red_team: string;
+}
+
 export interface DraftPresetItem {
   game_id: string;
   label: string;
@@ -250,6 +280,9 @@ export interface DraftPresetItem {
   league: string;
   tournament_category?: string;
   patch: string;
+  split?: string;
+  playoffs?: boolean;
+  stage?: string;
   game_number?: number;
   blue_team: string;
   red_team: string;
@@ -259,12 +292,15 @@ export interface DraftPresetItem {
   red: DraftSlotSelection;
   blue_roles?: string[];
   red_roles?: string[];
+  fearless_locked?: string[];
+  fearless_locked_sides?: Record<string, 'Blue' | 'Red'>;
 }
 
 export interface DraftPresetsResponse {
   season: number;
+  total_count: number;
   leagues?: string[];
-  presets: DraftPresetItem[];
+  presets: DraftPresetSummary[];
 }
 
 export interface DraftEvaluateResponse {
@@ -305,6 +341,60 @@ export interface ChampionScoutResponse {
   top_synergies: TeammateSynergyItem[];
   patch_notes: PatchNoteItem[];
   patch_trend: PatchTrendItem[];
+}
+
+export interface TeamListResponse {
+  season: number;
+  league: string;
+  teams: string[];
+}
+
+export interface TeamBanStatItem {
+  champion: string;
+  icon_url: string;
+  count: number;
+  rate: number;
+}
+
+export interface PlayerChampionPoolItem {
+  champion: string;
+  icon_url: string;
+  games: number;
+  wins: number;
+  losses: number;
+  winrate: number;
+  kda: number;
+}
+
+export interface PlayerScoutItem {
+  playername: string;
+  position: string;
+  games: number;
+  wins: number;
+  losses: number;
+  winrate: number;
+  kda: number;
+  champion_pool: PlayerChampionPoolItem[];
+}
+
+export interface TeamScoutResponse {
+  team: string;
+  season: number;
+  league: string;
+  leagues_played: string[];
+  total_games: number;
+  wins: number;
+  losses: number;
+  winrate: number;
+  blue_games: number;
+  blue_wins: number;
+  blue_winrate: number;
+  red_games: number;
+  red_wins: number;
+  red_winrate: number;
+  bans_against_team: TeamBanStatItem[];
+  priority_picks: TeamBanStatItem[];
+  players: PlayerScoutItem[];
 }
 
 export interface LeaderboardRow {

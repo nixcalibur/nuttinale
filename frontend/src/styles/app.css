@@ -1,5 +1,5 @@
 /* Hallmark · shape: app screen · genre: atmospheric · theme: brand · redesign: full
- * paper: #0d0e1a · accent: #c89b3c · display: Sora · body: Sora
+ * paper: oklch(22% 0.02 255) · accent: #c89b3c · display: Sora · body: Sora
  * nav: kept · signature: meta-role-overview · states: default, hover, focus, active
  * axes: dark/grotesk-sans/warm · posture: Settled · contrast: pass · v2.0.0 */
 @import url("./tokens.css");
@@ -123,7 +123,7 @@ body {
   margin-bottom: 16px;
 }
 .section-title {
-  font-size: 1.4rem;
+  font-size: 2rem;
   font-weight: 700;
   color: var(--color-ink-2);
   margin: 0 0 4px 0;
@@ -261,6 +261,46 @@ body {
 .role-header:hover .role-toggle-chevron {
   color: var(--color-accent);
 }
+.role-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--color-paper-3);
+  border: var(--rule-hair, 1px) solid var(--color-rule);
+  border-radius: 5px;
+  padding: 2px 7px;
+  height: 24px;
+  width: 118px;
+  transition: border-color 0.15s ease;
+}
+.role-search-wrap:focus-within {
+  border-color: var(--color-accent);
+}
+.role-search-input {
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-size: 0.72rem;
+  width: 100%;
+  min-width: 0;
+}
+.role-search-input::placeholder {
+  color: var(--color-muted);
+}
+.role-search-clear {
+  background: none;
+  border: none;
+  color: var(--color-muted);
+  cursor: pointer;
+  padding: 0;
+  font-size: 0.78rem;
+  line-height: 1;
+}
+.role-search-clear:hover {
+  color: var(--color-ink-2);
+}
 .role-list {
   display: flex;
   flex-direction: column;
@@ -393,7 +433,7 @@ body {
   border-radius: var(--radius-card);
   padding: 24px;
   margin-top: 16px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.28);
 }
 .drawer-header {
   display: flex;
@@ -789,6 +829,24 @@ body {
   border: 2px solid var(--color-accent);
   box-shadow: 0 0 10px rgba(200, 155, 60, 0.4);
 }
+.lol-ban-slot.drop-hover,
+.slot-row.drop-hover,
+.fearless-chips.drop-hover {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+  box-shadow: 0 0 10px rgba(200, 155, 60, 0.35);
+}
+.fearless-drop-placeholder {
+  width: 100%;
+  text-align: center;
+  padding: 10px 12px;
+  border: 1px dashed var(--color-rule);
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--color-muted);
+}
 .lol-ban-slot.filled {
   border-color: var(--color-rule);
 }
@@ -981,6 +1039,12 @@ body {
   filter: grayscale(100%);
   cursor: not-allowed;
 }
+.cs-tile.locked {
+  opacity: 0.16;
+  border-style: dashed;
+  filter: grayscale(100%);
+  cursor: not-allowed;
+}
 .cs-avatar-wrap {
   width: 44px;
   height: 44px;
@@ -1137,68 +1201,283 @@ body {
 /* ── Footer ── */
 .app-footer {
   display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 48px;
+  padding: 22px 0 12px 0;
+  border-top: var(--rule-hair, 1px) solid var(--color-rule);
+}
+.footer-main {
+  display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
   gap: 16px;
-  margin-top: 48px;
-  padding: 20px 0 8px 0;
-  border-top: var(--rule-hair, 1px) solid var(--color-rule);
 }
 .footer-left {
   display: flex;
-  align-items: baseline;
+  flex-direction: column;
+  gap: 6px;
+}
+.footer-brand-row {
+  display: flex;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: 10px;
 }
 .footer-brand {
-  font-size: 0.9rem;
-  font-weight: 700;
-  color: var(--color-ink);
+  font-size: 0.88rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--color-ink-2);
 }
-.footer-accent {
-  color: var(--color-blue-team);
+.footer-version {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--color-accent);
+  background: rgba(200, 155, 60, 0.14);
+  border: 1px solid rgba(200, 155, 60, 0.35);
+  border-radius: var(--radius-pill);
+  padding: 1px 8px;
+  font-variant-numeric: tabular-nums;
+}
+.footer-scope {
+  font-size: 0.72rem;
   font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
 }
 .footer-attribution {
   font-size: 0.78rem;
   color: var(--color-muted);
 }
+.footer-ext-link {
+  color: var(--color-ink);
+  text-decoration: none;
+  border-bottom: 1px solid var(--color-rule);
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+.footer-ext-link:hover {
+  color: var(--color-accent);
+  border-color: var(--color-accent);
+}
 .footer-links {
   display: flex;
   align-items: center;
-  gap: 20px;
+  flex-wrap: wrap;
+  gap: 16px;
 }
-.footer-link {
-  font-size: 0.8rem;
-  font-weight: 500;
+.footer-nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.footer-link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  font-family: var(--font-body);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
   color: var(--color-muted);
-  text-decoration: none;
+  cursor: pointer;
   transition: color 0.15s ease;
 }
-.footer-link:hover {
-  color: var(--color-blue-team);
+.footer-link-btn:hover {
+  color: var(--color-accent);
 }
-.footer-season-tag {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--color-ink);
-  padding: 4px 8px;
-  border-radius: 4px;
-  border: var(--rule-hair, 1px) solid var(--color-rule);
+.footer-top-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
-
+.footer-disclaimer {
+  font-size: 0.72rem;
+  color: var(--color-muted);
+  opacity: 0.85;
+}
 @media (max-width: 640px) {
-  .app-footer {
+  .footer-main {
     flex-direction: column;
     text-align: center;
-    gap: 12px;
+    gap: 14px;
   }
   .footer-left,
-  .footer-links {
+  .footer-brand-row,
+  .footer-links,
+  .footer-nav {
     justify-content: center;
+    align-items: center;
     width: 100%;
   }
+  .footer-disclaimer {
+    text-align: center;
+  }
+}
+
+/* ── Fearless Series Strip ── */
+.fearless-btn-active {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+.fearless-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--color-paper-2);
+  border: var(--rule-hair, 1px) solid rgba(200, 155, 60, 0.35);
+  border-radius: var(--radius-card);
+  padding: 10px 16px;
+  margin-bottom: 12px;
+}
+.fearless-strip-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.fearless-status {
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--color-accent);
+}
+.fearless-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.fearless-manual-add {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.fearless-input {
+  background: var(--color-paper-3);
+  border: var(--rule-hair, 1px) solid var(--color-rule);
+  color: var(--color-ink);
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-family: var(--font-body);
+  font-size: 0.78rem;
+  min-width: 160px;
+  outline: none;
+}
+.fearless-input:focus {
+  border-color: var(--color-accent);
+}
+.fearless-next-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.fearless-chips {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fearless-game-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.fearless-game-badge {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--color-accent);
+  background: var(--color-paper-3);
+  border: 1px solid rgba(200, 155, 60, 0.35);
+  border-radius: 4px;
+  padding: 4px 8px;
+  min-width: 58px;
+  text-align: center;
+  flex-shrink: 0;
+}
+.fearless-game-icons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  align-items: center;
+}
+.fearless-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-paper-3);
+  border: var(--rule-hair, 1px) solid var(--color-rule);
+  border-radius: 5px;
+  padding: 2px;
+}
+.fearless-chip-blue {
+  border: 2px solid var(--color-blue-team);
+  box-shadow: 0 0 8px rgba(122, 162, 247, 0.25);
+}
+.fearless-chip-red {
+  border: 2px solid var(--color-red-team);
+  box-shadow: 0 0 8px rgba(244, 63, 94, 0.25);
+}
+.fearless-chip-portrait {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 4px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.fearless-chip-icon {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  filter: grayscale(100%);
+  opacity: 0.75;
+}
+.fearless-chip-strike {
+  position: absolute;
+  width: 140%;
+  height: 2px;
+  background: #f43f5e;
+  transform: rotate(-45deg);
+  pointer-events: none;
+}
+.fearless-chip-fallback {
+  padding: 2px 6px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.fearless-chip-remove {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--color-paper-2);
+  border: 1px solid var(--color-rule);
+  color: var(--color-muted);
+  cursor: pointer;
+  padding: 0;
+  font-size: 0.7rem;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.fearless-chip-remove:hover {
+  color: var(--color-error);
+  border-color: var(--color-error);
 }
 
 /* ── Pro Match Preset Selector & Banner ── */
@@ -1238,6 +1517,101 @@ body {
 }
 .preset-select:focus {
   border-color: var(--color-accent);
+}
+.preset-dropdown {
+  position: relative;
+  flex: 2;
+  min-width: 0;
+}
+.preset-dropdown-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--color-paper-3);
+  border: var(--rule-hair, 1px) solid var(--color-rule);
+  color: var(--color-ink);
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-family: var(--font-body);
+  font-size: 0.82rem;
+  cursor: pointer;
+  text-align: left;
+}
+.preset-dropdown-trigger:hover,
+.preset-dropdown-trigger[aria-expanded="true"] {
+  border-color: var(--color-accent);
+}
+.preset-dropdown-trigger-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1;
+}
+.preset-dropdown-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.preset-count-pill {
+  font-size: 0.68rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-muted);
+  background: var(--color-paper-2);
+  border: 1px solid var(--color-rule);
+  border-radius: 999px;
+  padding: 1px 7px;
+}
+.preset-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  background: var(--color-paper-2);
+  border: 1px solid var(--color-rule);
+  border-radius: 8px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+  max-height: 320px;
+  overflow-y: auto;
+}
+.preset-dropdown-option {
+  width: 100%;
+  display: block;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  color: var(--color-ink);
+  padding: 8px 12px;
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.preset-dropdown-option:hover {
+  background: var(--color-paper-3);
+}
+.preset-dropdown-option.active {
+  background: rgba(200, 155, 60, 0.14);
+  color: var(--color-accent);
+  font-weight: 700;
+}
+.preset-dropdown-footer {
+  position: sticky;
+  bottom: 0;
+  background: var(--color-paper-3);
+  border-top: 1px solid var(--color-rule);
+  padding: 7px 12px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--color-muted);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 .preset-banner {
   display: flex;

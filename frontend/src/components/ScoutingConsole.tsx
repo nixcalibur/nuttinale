@@ -1,121 +1,238 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Search,
   Users,
   Crosshair,
-  TrendingUp,
-  Sliders,
+  ShieldAlert,
+  BarChart3,
 } from 'lucide-react';
 import type {
   ChampionRosterItem,
-  ChampionScoutResponse,
+  TeamScoutResponse,
 } from '../types';
-import { fetchScout } from '../api/client';
-import { RoleIcon } from './RoleIcon';
+import { fetchScoutTeams, fetchTeamScout } from '../api/client';
+import { RoleIcon, toShortRoleKey } from './RoleIcon';
+
+const SCOUT_LEAGUES = ['ALL', 'LCK', 'LPL', 'LEC', 'LCS', 'WLDs', 'MSI', 'FST', 'EWC'];
 
 interface ScoutingConsoleProps {
   season: number;
-  champions: ChampionRosterItem[];
-  defaultChampion?: string;
+  champions?: ChampionRosterItem[];
 }
 
 export const ScoutingConsole: React.FC<ScoutingConsoleProps> = ({
   season,
-  champions,
-  defaultChampion = 'Aatrox',
 }) => {
-  const [selectedChampion, setSelectedChampion] = useState(defaultChampion);
-  const [scoutData, setScoutData] = useState<ChampionScoutResponse | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [searchFilter, setSearchFilter] = useState('');
+  const [league, setLeague] = useState<string>('ALL');
+  const [teams, setTeams] = useState<string[]>([]);
+  const [selectedTeam, setSelectedTeam] = useState<string>('');
+  const [teamSearch, setTeamSearch] = useState<string>('');
+  const [teamData, setTeamData] = useState<TeamScoutResponse | null>(null);
+  const [loadingTeams, setLoadingTeams] = useState<boolean>(false);
+  const [loadingDetail, setLoadingDetail] = useState<boolean>(false);
 
+  // Load team list whenever season or league changes
   useEffect(() => {
     let isMounted = true;
-    setLoading(true);
+    setLoadingTeams(true);
 
-    fetchScout(selectedChampion, season)
-      .then((data) => {
-        if (isMounted) setScoutData(data);
+    fetchScoutTeams(season, league)
+      .then((res) => {
+        if (!isMounted) return;
+        setTeams(res.teams);
+        setSelectedTeam((prev) => {
+          if (prev && res.teams.includes(prev)) return prev;
+          if (res.teams.includes('T1')) return 'T1';
+          return res.teams[0] || '';
+        });
       })
       .catch((err) => {
-        console.error('Failed to load scout data:', err);
+        console.error('Failed to load scout teams:', err);
+        if (isMounted) setTeams([]);
       })
       .finally(() => {
-        if (isMounted) setLoading(false);
+        if (isMounted) setLoadingTeams(false);
       });
 
     return () => {
       isMounted = false;
     };
-  }, [selectedChampion, season]);
+  }, [season, league]);
 
-  const filteredChamps = champions.filter((c) =>
-    c.name.toLowerCase().includes(searchFilter.toLowerCase().trim())
-  );
+  // Load selected team scouting report
+  useEffect(() => {
+    if (!selectedTeam) {
+      setTeamData(null);
+      return;
+    }
+    let isMounted = true;
+    setLoadingDetail(true);
+
+    fetchTeamScout(selectedTeam, season, league)
+      .then((data) => {
+        if (isMounted) setTeamData(data);
+      })
+      .catch((err) => {
+        console.error('Failed to load team scout data:', err);
+      })
+      .finally(() => {
+        if (isMounted) setLoadingDetail(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedTeam, season, league]);
+
+  const visibleTeams = useMemo(() => {
+    const q = teamSearch.trim().toLowerCase();
+    const list = q ? teams.filter((t) => t.toLowerCase().includes(q)) : teams;
+    return list.slice(0, 14);
+  }, [teams, teamSearch]);
 
   return (
-    <section id="scouting" style={{ marginBottom: '40px' }}>
+    <section id="section-scout" className="section-container">
       <div className="section-header">
-        <h2 className="section-title">SCOUTING CONSOLE</h2>
-        <p className="section-desc">
-          Empirical 10-axis capability matrix, tactical profiles, and patch-by-patch telemetry.
-        </p>
+        <div>
+          <span className="section-eyebrow">TEAM &amp; PLAYER SCOUTING</span>
+          <h2 className="section-title">Pro Team Intelligence</h2>
+          <p className="section-subtitle">
+            Opponent target bans, draft priorities, side splits, and active player champion pools for Season {season}
+          </p>
+        </div>
       </div>
 
-      {/* Champion Quick Selector */}
+      {/* Filter & Team Selector Card */}
       <div
         style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '16px',
+          background: 'var(--color-paper-2)',
+          border: '1px solid var(--color-rule)',
+          borderRadius: 'var(--radius-card)',
+          padding: '16px 20px',
           marginBottom: '20px',
-          flexWrap: 'wrap',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '12px',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Search size={16} style={{ color: 'var(--color-muted)' }} />
-          <input
-            type="text"
-            placeholder="Search champion..."
-            className="grid-search"
-            value={searchFilter}
-            onChange={(e) => setSearchFilter(e.target.value)}
-            style={{ width: '180px' }}
-          />
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+          }}
+        >
+          {/* League Pills */}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+            {SCOUT_LEAGUES.map((lg) => {
+              const active = league === lg;
+              return (
+                <button
+                  key={lg}
+                  type="button"
+                  onClick={() => setLeague(lg)}
+                  style={{
+                    padding: '5px 11px',
+                    borderRadius: '4px',
+                    fontSize: '0.74rem',
+                    fontWeight: 700,
+                    letterSpacing: '0.03em',
+                    border: active ? '1px solid var(--color-accent)' : '1px solid var(--color-rule)',
+                    background: active ? 'var(--color-accent-dim)' : 'var(--color-paper)',
+                    color: active ? 'var(--color-accent)' : 'var(--color-muted)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {lg}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Team Search Input */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              background: 'var(--color-paper)',
+              border: '1px solid var(--color-rule)',
+              borderRadius: '6px',
+              padding: '6px 10px',
+              minWidth: '220px',
+            }}
+          >
+            <Search size={14} style={{ color: 'var(--color-muted)' }} />
+            <input
+              type="text"
+              placeholder="Filter team (e.g. T1, Gen.G, G2)..."
+              value={teamSearch}
+              onChange={(e) => setTeamSearch(e.target.value)}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                outline: 'none',
+                color: 'var(--color-ink-1)',
+                fontSize: '0.82rem',
+                width: '100%',
+              }}
+            />
+          </div>
         </div>
 
-        <div className="scout-chips-scroll">
-          {filteredChamps.slice(0, 10).map((c) => (
-            <button
-              key={c.name}
-              type="button"
-              className={`role-tab-btn ${selectedChampion === c.name ? 'active' : ''}`}
-              onClick={() => {
-                setSelectedChampion(c.name);
-                setSearchFilter('');
-              }}
-              style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
-            >
-              <img
-                src={c.icon_url}
-                alt={c.name}
-                loading="lazy"
-                referrerPolicy="no-referrer"
-                style={{ width: '18px', height: '18px', borderRadius: '3px' }}
-              />
-              {c.name}
-            </button>
-          ))}
+        {/* Team Quick-Select Pills */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
+          {loadingTeams && teams.length === 0 ? (
+            <span style={{ fontSize: '0.78rem', color: 'var(--color-muted)' }}>Loading teams...</span>
+          ) : visibleTeams.length === 0 ? (
+            <span style={{ fontSize: '0.78rem', color: 'var(--color-muted)' }}>
+              No teams found for {league} in Season {season}.
+            </span>
+          ) : (
+            visibleTeams.map((t) => {
+              const active = t === selectedTeam;
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setSelectedTeam(t)}
+                  style={{
+                    padding: '5px 10px',
+                    borderRadius: '4px',
+                    fontSize: '0.78rem',
+                    fontWeight: active ? 700 : 600,
+                    border: active ? '1px solid var(--color-accent)' : '1px solid var(--color-rule)',
+                    background: active ? 'var(--color-accent)' : 'var(--color-paper-3)',
+                    color: active ? '#111827' : 'var(--color-ink-2)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {t}
+                </button>
+              );
+            })
+          )}
         </div>
       </div>
 
-      {loading ? (
-        <div style={{ padding: '48px 0', textAlign: 'center', color: 'var(--color-muted)' }}>
-          Computing neural capability vectors and telemetry...
+      {loadingDetail ? (
+        <div
+          style={{
+            background: 'var(--color-paper-2)',
+            border: '1px solid var(--color-rule)',
+            borderRadius: 'var(--radius-card)',
+            padding: '40px',
+            textAlign: 'center',
+            color: 'var(--color-muted)',
+          }}
+        >
+          Aggregating team draft tendencies and player champion pools...
         </div>
-      ) : scoutData ? (
+      ) : teamData && teamData.total_games > 0 ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          {/* Header & KPI */}
+          {/* Team Summary & Side Splits */}
           <div
             style={{
               background: 'var(--color-paper-2)',
@@ -124,156 +241,104 @@ export const ScoutingConsole: React.FC<ScoutingConsoleProps> = ({
               padding: '20px',
             }}
           >
-            {/* Champion Identity Header */}
-            <div className="scout-identity-header">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                <img
-                  src={scoutData.icon_url}
-                  alt={scoutData.champion}
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
-                  style={{ width: '64px', height: '64px', borderRadius: '8px', border: '2px solid var(--color-accent)' }}
-                />
-                <div>
-                  <h3 style={{ margin: 0, fontSize: '1.4rem', fontWeight: 800, color: 'var(--color-ink-2)' }}>
-                    {scoutData.champion}
-                  </h3>
-                  <div style={{ display: 'flex', gap: '6px', marginTop: '6px' }}>
-                    {scoutData.assigned_roles.map((r) => (
-                      <span
-                        key={r}
-                        style={{
-                          fontSize: '0.72rem',
-                          fontWeight: 700,
-                          padding: '2px 8px',
-                          borderRadius: '4px',
-                          background: 'rgba(200, 155, 60, 0.15)',
-                          color: 'var(--color-accent)',
-                          border: '1px solid rgba(200, 155, 60, 0.3)',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '5px',
-                        }}
-                      >
-                        <RoleIcon role={r} size={12} ariaHidden={true} />
-                        <span>{r.toUpperCase()}</span>
-                      </span>
-                    ))}
-                  </div>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '12px',
+                paddingBottom: '16px',
+                borderBottom: '1px solid var(--color-rule)',
+              }}
+            >
+              <div>
+                <h3 style={{ fontSize: '1.35rem', fontWeight: 800, margin: 0 }}>{teamData.team}</h3>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '6px' }}>
+                  {teamData.leagues_played.map((lg) => (
+                    <span
+                      key={lg}
+                      style={{
+                        fontSize: '0.7rem',
+                        fontWeight: 700,
+                        padding: '2px 7px',
+                        borderRadius: '3px',
+                        background: 'var(--color-paper-3)',
+                        border: '1px solid var(--color-rule)',
+                        color: 'var(--color-accent)',
+                      }}
+                    >
+                      {lg}
+                    </span>
+                  ))}
                 </div>
               </div>
-            </div>
 
-            {/* Full-Width Telemetry KPI Strip */}
-            <div className="kpi-strip scout-kpi-strip">
-              <div className="kpi-card">
-                <div className="kpi-lbl">WIN RATE</div>
-                <div
-                  className="kpi-val"
-                  style={{
-                    color:
-                      (scoutData.kpi.winrate ?? 0.5) >= 0.5
-                        ? 'var(--color-success)'
-                        : 'var(--color-error)',
-                  }}
-                >
-                  {((scoutData.kpi.winrate ?? 0.5) * 100).toFixed(1)}%
-                </div>
-              </div>
-              <div className="kpi-card">
-                <div className="kpi-lbl">PEAK PRESENCE</div>
-                <div className="kpi-val" style={{ color: 'var(--color-blue-team)' }}>
-                  {((scoutData.kpi.peak_presence ?? 0) * 100).toFixed(1)}%
-                </div>
-              </div>
-              <div className="kpi-card">
-                <div className="kpi-lbl">GAMES</div>
-                <div className="kpi-val">{scoutData.kpi.total_games ?? 0}</div>
-              </div>
-              <div className="kpi-card">
-                <div className="kpi-lbl">AVG GD@15</div>
-                <div
-                  className="kpi-val"
-                  style={{
-                    color:
-                      (scoutData.kpi.gd15 ?? 0) >= 0
-                        ? 'var(--color-success)'
-                        : 'var(--color-error)',
-                  }}
-                >
-                  {(scoutData.kpi.gd15 ?? 0) > 0 ? '+' : ''}
-                  {Math.round(scoutData.kpi.gd15 ?? 0)}
-                </div>
-              </div>
-            </div>
-
-            {/* 10-Axis Radar / Meter Grid */}
-            <div style={{ marginTop: '20px' }}>
               <div
                 style={{
-                  fontSize: '0.78rem',
-                  fontWeight: 700,
-                  color: 'var(--color-accent)',
-                  letterSpacing: '0.04em',
-                  marginBottom: '12px',
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '6px',
+                  gap: '8px',
+                  fontSize: '0.78rem',
+                  color: 'var(--color-muted)',
                 }}
               >
-                <Sliders size={15} />
-                <span>10-AXIS TACTICAL CAPABILITY METERS</span>
+                <BarChart3 size={15} style={{ color: 'var(--color-accent)' }} />
+                <span>
+                  Scope: Season {teamData.season} · {teamData.league}
+                </span>
+              </div>
+            </div>
+
+            <div className="kpi-strip" style={{ marginTop: '16px', marginBottom: 0 }}>
+              <div className="kpi-card">
+                <div className="kpi-lbl">OVERALL WIN RATE</div>
+                <div
+                  className="kpi-val"
+                  style={{
+                    color: teamData.winrate >= 0.5 ? 'var(--color-success)' : 'var(--color-error)',
+                  }}
+                >
+                  {(teamData.winrate * 100).toFixed(1)}%
+                </div>
+                <div style={{ fontSize: '0.72rem', color: 'var(--color-muted)', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
+                  {teamData.wins}W - {teamData.losses}L
+                </div>
               </div>
 
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-                  gap: '12px 24px',
-                }}
-              >
-                {scoutData.ratings_10_axis.map((axis) => {
-                  const pct = Math.min(Math.max((axis.score / 10) * 100, 10), 100);
-                  const isHigh = axis.score >= 8;
+              <div className="kpi-card">
+                <div className="kpi-lbl">TOTAL GAMES</div>
+                <div className="kpi-val">{teamData.total_games}</div>
+                <div style={{ fontSize: '0.72rem', color: 'var(--color-muted)', marginTop: '4px' }}>
+                  RECORDED
+                </div>
+              </div>
 
-                  return (
-                    <div key={axis.axis} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem' }}>
-                        <span style={{ color: 'var(--color-ink-2)', fontWeight: 600 }}>
-                          {axis.label}
-                        </span>
-                        <span style={{ fontWeight: 800, color: isHigh ? 'var(--color-accent)' : 'var(--color-muted)' }}>
-                          {axis.score} / 10
-                        </span>
-                      </div>
-                      <div
-                        style={{
-                          height: '6px',
-                          borderRadius: '3px',
-                          background: 'var(--color-paper-3)',
-                          overflow: 'hidden',
-                        }}
-                      >
-                        <div
-                          style={{
-                            width: `${pct}%`,
-                            height: '100%',
-                            background: isHigh ? 'var(--color-accent)' : 'var(--color-blue-team)',
-                            borderRadius: '3px',
-                            transition: 'width 0.4s ease',
-                          }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
+              <div className="kpi-card">
+                <div className="kpi-lbl">BLUE SIDE WR</div>
+                <div className="kpi-val" style={{ color: 'var(--color-blue-team)' }}>
+                  {teamData.blue_games > 0 ? `${(teamData.blue_winrate * 100).toFixed(1)}%` : '--'}
+                </div>
+                <div style={{ fontSize: '0.72rem', color: 'var(--color-muted)', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
+                  {teamData.blue_wins}W / {teamData.blue_games}G
+                </div>
+              </div>
+
+              <div className="kpi-card">
+                <div className="kpi-lbl">RED SIDE WR</div>
+                <div className="kpi-val" style={{ color: 'var(--color-red-team)' }}>
+                  {teamData.red_games > 0 ? `${(teamData.red_winrate * 100).toFixed(1)}%` : '--'}
+                </div>
+                <div style={{ fontSize: '0.72rem', color: 'var(--color-muted)', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
+                  {teamData.red_wins}W / {teamData.red_games}G
+                </div>
               </div>
             </div>
           </div>
 
-          {/* Dual Columns: Matchup Counters & Synergies */}
+          {/* Dual Columns: Opponent Target Bans & Team Priority Picks */}
           <div className="scout-dual-cols">
-            {/* Direct Counters */}
+            {/* Bans Against Team */}
             <div
               style={{
                 background: 'var(--color-paper-2)',
@@ -294,19 +359,19 @@ export const ScoutingConsole: React.FC<ScoutingConsoleProps> = ({
                   gap: '6px',
                 }}
               >
-                <Crosshair size={15} />
-                <span>TOP COMPETITIVE COUNTERS</span>
+                <ShieldAlert size={15} />
+                <span>OPPONENT TARGET BANS AGAINST {teamData.team.toUpperCase()}</span>
               </div>
 
-              {scoutData.top_counters.length === 0 ? (
+              {teamData.bans_against_team.length === 0 ? (
                 <p style={{ fontSize: '0.8rem', color: 'var(--color-muted)' }}>
-                  No decisive negative matchups recorded with significant sample size.
+                  No draft ban records found for this filter.
                 </p>
               ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  {scoutData.top_counters.map((c, i) => (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '8px' }}>
+                  {teamData.bans_against_team.map((item) => (
                     <div
-                      key={i}
+                      key={item.champion}
                       style={{
                         display: 'flex',
                         alignItems: 'center',
@@ -317,37 +382,38 @@ export const ScoutingConsole: React.FC<ScoutingConsoleProps> = ({
                         border: '1px solid var(--color-rule)',
                       }}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <img
-                          src={c.opponent_icon}
-                          alt={c.opponent}
+                          src={item.icon_url}
+                          alt={item.champion}
                           loading="lazy"
                           referrerPolicy="no-referrer"
-                          style={{ width: '32px', height: '32px', borderRadius: '4px' }}
+                          style={{ width: '28px', height: '28px', borderRadius: '4px' }}
                         />
                         <div>
-                          <div style={{ fontSize: '0.86rem', fontWeight: 700 }}>{c.opponent}</div>
+                          <div style={{ fontSize: '0.82rem', fontWeight: 700 }}>{item.champion}</div>
                           <div style={{ fontSize: '0.7rem', color: 'var(--color-muted)' }}>
-                            {c.role} · {c.games} games
+                            {item.count} bans
                           </div>
                         </div>
                       </div>
-
-                      <div style={{ textAlign: 'right' }}>
-                        <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--color-error)' }}>
-                          {Math.round(c.opponent_winrate * 100)}% Opp WR
-                        </div>
-                        <div style={{ fontSize: '0.72rem', color: 'var(--color-muted)' }}>
-                          {c.wins}W / {c.losses}L
-                        </div>
-                      </div>
+                      <span
+                        style={{
+                          fontSize: '0.78rem',
+                          fontWeight: 800,
+                          color: 'var(--color-error)',
+                          fontVariantNumeric: 'tabular-nums',
+                        }}
+                      >
+                        {(item.rate * 100).toFixed(1)}%
+                      </span>
                     </div>
                   ))}
                 </div>
               )}
             </div>
 
-            {/* Top Synergies */}
+            {/* Priority Picks */}
             <div
               style={{
                 background: 'var(--color-paper-2)',
@@ -360,7 +426,7 @@ export const ScoutingConsole: React.FC<ScoutingConsoleProps> = ({
                 style={{
                   fontSize: '0.8rem',
                   fontWeight: 700,
-                  color: 'var(--color-success)',
+                  color: 'var(--color-accent)',
                   letterSpacing: '0.04em',
                   marginBottom: '12px',
                   display: 'flex',
@@ -368,19 +434,19 @@ export const ScoutingConsole: React.FC<ScoutingConsoleProps> = ({
                   gap: '6px',
                 }}
               >
-                <Users size={15} />
-                <span>TOP TEAMMATE SYNERGIES</span>
+                <Crosshair size={15} />
+                <span>TEAM PRIORITY PICKS</span>
               </div>
 
-              {scoutData.top_synergies.length === 0 ? (
+              {teamData.priority_picks.length === 0 ? (
                 <p style={{ fontSize: '0.8rem', color: 'var(--color-muted)' }}>
-                  No notable duo winrate lifts recorded in pro telemetry.
+                  No draft pick records found for this filter.
                 </p>
               ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  {scoutData.top_synergies.map((s, i) => (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '8px' }}>
+                  {teamData.priority_picks.map((item) => (
                     <div
-                      key={i}
+                      key={item.champion}
                       style={{
                         display: 'flex',
                         alignItems: 'center',
@@ -391,30 +457,31 @@ export const ScoutingConsole: React.FC<ScoutingConsoleProps> = ({
                         border: '1px solid var(--color-rule)',
                       }}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <img
-                          src={s.teammate_icon}
-                          alt={s.teammate}
+                          src={item.icon_url}
+                          alt={item.champion}
                           loading="lazy"
                           referrerPolicy="no-referrer"
-                          style={{ width: '32px', height: '32px', borderRadius: '4px' }}
+                          style={{ width: '28px', height: '28px', borderRadius: '4px' }}
                         />
                         <div>
-                          <div style={{ fontSize: '0.86rem', fontWeight: 700 }}>{s.teammate}</div>
+                          <div style={{ fontSize: '0.82rem', fontWeight: 700 }}>{item.champion}</div>
                           <div style={{ fontSize: '0.7rem', color: 'var(--color-muted)' }}>
-                            {s.games} games together
+                            {item.count} picks
                           </div>
                         </div>
                       </div>
-
-                      <div style={{ textAlign: 'right' }}>
-                        <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--color-success)' }}>
-                          {(s.winrate * 100).toFixed(1)}% WR
-                        </div>
-                        <div style={{ fontSize: '0.72rem', color: 'var(--color-accent)' }}>
-                          +{(s.wr_lift * 100).toFixed(1)}% Lift
-                        </div>
-                      </div>
+                      <span
+                        style={{
+                          fontSize: '0.78rem',
+                          fontWeight: 800,
+                          color: 'var(--color-accent)',
+                          fontVariantNumeric: 'tabular-nums',
+                        }}
+                      >
+                        {(item.rate * 100).toFixed(1)}%
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -422,132 +489,170 @@ export const ScoutingConsole: React.FC<ScoutingConsoleProps> = ({
             </div>
           </div>
 
-          {/* SVG Patch Trendline Chart */}
-          {scoutData.patch_trend.length > 0 && (
+          {/* Active Roster & Player Champion Pools */}
+          <div
+            style={{
+              background: 'var(--color-paper-2)',
+              border: '1px solid var(--color-rule)',
+              borderRadius: 'var(--radius-card)',
+              padding: '18px 20px',
+            }}
+          >
             <div
               style={{
-                background: 'var(--color-paper-2)',
-                border: '1px solid var(--color-rule)',
-                borderRadius: 'var(--radius-card)',
-                padding: '20px',
+                fontSize: '0.82rem',
+                fontWeight: 700,
+                color: 'var(--color-ink-1)',
+                letterSpacing: '0.04em',
+                marginBottom: '14px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
               }}
             >
+              <Users size={16} style={{ color: 'var(--color-accent)' }} />
+              <span>ACTIVE ROSTER &amp; SIGNATURE CHAMPION POOLS</span>
+            </div>
+
+            {teamData.players.length === 0 ? (
+              <p style={{ fontSize: '0.82rem', color: 'var(--color-muted)' }}>
+                No player-level game telemetry available for this selection.
+              </p>
+            ) : (
               <div
                 style={{
-                  fontSize: '0.78rem',
-                  fontWeight: 700,
-                  color: 'var(--color-accent)',
-                  letterSpacing: '0.04em',
-                  marginBottom: '16px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+                  gap: '12px',
                 }}
               >
-                <TrendingUp size={15} />
-                <span>SEASON {season} PATCH-BY-PATCH TELEMETRY TRENDLINE</span>
+                {teamData.players.map((p) => (
+                  <div
+                    key={`${p.playername}-${p.position}`}
+                    style={{
+                      background: 'var(--color-paper)',
+                      border: '1px solid var(--color-rule)',
+                      borderRadius: '8px',
+                      padding: '12px 14px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '10px',
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '8px',
+                        paddingBottom: '8px',
+                        borderBottom: '1px solid var(--color-rule)',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            padding: '2px 7px',
+                            borderRadius: '4px',
+                            background: 'var(--color-paper-3)',
+                            border: '1px solid var(--color-rule)',
+                            fontSize: '0.7rem',
+                            fontWeight: 700,
+                            color: 'var(--color-accent)',
+                          }}
+                        >
+                          <RoleIcon role={toShortRoleKey(p.position) || p.position.toLowerCase()} size={12} />
+                          <span>{p.position}</span>
+                        </span>
+                        <span style={{ fontSize: '0.96rem', fontWeight: 800, color: 'var(--color-ink-1)' }}>
+                          {p.playername}
+                        </span>
+                      </div>
+
+                      <div style={{ textAlign: 'right', fontSize: '0.74rem', fontVariantNumeric: 'tabular-nums' }}>
+                        <span
+                          style={{
+                            fontWeight: 700,
+                            color: p.winrate >= 0.5 ? 'var(--color-success)' : 'var(--color-error)',
+                          }}
+                        >
+                          {(p.winrate * 100).toFixed(1)}% WR
+                        </span>
+                        <span style={{ color: 'var(--color-muted)', marginLeft: '6px' }}>
+                          {p.kda.toFixed(2)} KDA · {p.games}G
+                        </span>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      {p.champion_pool.map((c) => (
+                        <div
+                          key={c.champion}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '8px',
+                            padding: '5px 8px',
+                            background: 'var(--color-paper-2)',
+                            borderRadius: '4px',
+                            border: '1px solid var(--color-rule)',
+                            fontSize: '0.76rem',
+                            fontVariantNumeric: 'tabular-nums',
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <img
+                              src={c.icon_url}
+                              alt={c.champion}
+                              loading="lazy"
+                              referrerPolicy="no-referrer"
+                              style={{ width: '22px', height: '22px', borderRadius: '3px' }}
+                            />
+                            <span style={{ fontWeight: 700, color: 'var(--color-ink-2)' }}>{c.champion}</span>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <span style={{ color: 'var(--color-muted)' }}>
+                              {c.wins}W-{c.losses}L
+                            </span>
+                            <span
+                              style={{
+                                fontWeight: 700,
+                                color: c.winrate >= 0.5 ? 'var(--color-success)' : 'var(--color-error)',
+                              }}
+                            >
+                              {(c.winrate * 100).toFixed(0)}%
+                            </span>
+                            <span style={{ color: 'var(--color-accent)', fontWeight: 600 }}>
+                              {c.kda.toFixed(1)} KDA
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
               </div>
-
-              <PatchTrendChart trend={scoutData.patch_trend} />
-            </div>
-          )}
+            )}
+          </div>
         </div>
-      ) : null}
-    </section>
-  );
-};
-
-interface PatchTrendChartProps {
-  trend: Array<{ patch: string; winrate: number; presence: number; games_played: number }>;
-}
-
-const PatchTrendChart: React.FC<PatchTrendChartProps> = ({ trend }) => {
-  if (trend.length === 0) return null;
-
-  const width = 800;
-  const height = 160;
-  const padX = 40;
-  const padY = 24;
-
-  const chartW = width - padX * 2;
-  const chartH = height - padY * 2;
-
-  const stepX = trend.length > 1 ? chartW / (trend.length - 1) : chartW / 2;
-
-  // Points for Win Rate
-  const wrPoints = trend.map((t, idx) => {
-    const x = padX + idx * stepX;
-    // WR range clamp 0.2 to 0.8
-    const clampedWr = Math.max(0.2, Math.min(0.8, t.winrate));
-    const y = padY + chartH - ((clampedWr - 0.2) / 0.6) * chartH;
-    return { x, y, patch: t.patch, val: t.winrate, games: t.games_played };
-  });
-
-  const pathD = wrPoints.reduce(
-    (acc, pt, idx) => (idx === 0 ? `M ${pt.x} ${pt.y}` : `${acc} L ${pt.x} ${pt.y}`),
-    ''
-  );
-
-  const baseline50Y = padY + chartH - ((0.5 - 0.2) / 0.6) * chartH;
-
-  return (
-    <div style={{ width: '100%', overflowX: 'auto' }}>
-      <svg viewBox={`0 0 ${width} ${height}`} style={{ width: '100%', maxHeight: '200px' }}>
-        {/* 50% baseline */}
-        <line
-          x1={padX}
-          y1={baseline50Y}
-          x2={width - padX}
-          y2={baseline50Y}
-          stroke="rgba(255,255,255,0.15)"
-          strokeDasharray="4 4"
-        />
-        <text
-          x={padX - 8}
-          y={baseline50Y + 3}
-          fill="var(--color-muted)"
-          fontSize="10"
-          textAnchor="end"
+      ) : (
+        <div
+          style={{
+            background: 'var(--color-paper-2)',
+            border: '1px solid var(--color-rule)',
+            borderRadius: 'var(--radius-card)',
+            padding: '32px',
+            textAlign: 'center',
+            color: 'var(--color-muted)',
+          }}
         >
-          50%
-        </text>
-
-        {/* Path line */}
-        <path d={pathD} fill="none" stroke="var(--color-accent)" strokeWidth="2.5" />
-
-        {/* Data points */}
-        {wrPoints.map((pt, idx) => (
-          <g key={idx}>
-            <circle
-              cx={pt.x}
-              cy={pt.y}
-              r="4"
-              fill="var(--color-accent)"
-              stroke="var(--color-paper)"
-              strokeWidth="2"
-            />
-            <text
-              x={pt.x}
-              y={height - 4}
-              fill="var(--color-muted)"
-              fontSize="10"
-              textAnchor="middle"
-            >
-              {pt.patch}
-            </text>
-            <text
-              x={pt.x}
-              y={pt.y - 8}
-              fill="var(--color-ink-2)"
-              fontSize="10"
-              fontWeight="700"
-              textAnchor="middle"
-            >
-              {(pt.val * 100).toFixed(0)}%
-            </text>
-          </g>
-        ))}
-      </svg>
-    </div>
+          Select a team above to view their draft tendencies and player champion pools.
+        </div>
+      )}
+    </section>
   );
 };

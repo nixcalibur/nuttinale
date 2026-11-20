@@ -1,4 +1,5 @@
 """In-memory Application State and Services for the FastAPI backend."""
+import logging
 import math
 from functools import lru_cache
 from typing import Any
@@ -31,6 +32,7 @@ from api.schemas import (
     ChampionDetailResponse,
     PatchNoteItem,
     LaneCounterItem,
+    RecentGameItem,
     TeammateSynergyItem,
     DraftEvaluateRequest,
     DraftEvaluateResponse,
@@ -41,8 +43,14 @@ from api.schemas import (
     PatchTrendItem,
     LeaderboardResponse,
     LeaderboardRow,
+    DraftPresetSummary,
     DraftPresetItem,
     DraftPresetsResponse,
+    TeamListResponse,
+    TeamBanStatItem,
+    PlayerChampionPoolItem,
+    PlayerScoutItem,
+    TeamScoutResponse,
 )
 
 
@@ -91,20 +99,25 @@ class AppState:
         self.ddragon = DataDragonClient()
         self.pro_all: pd.DataFrame = pd.DataFrame()
         self.drafts: pd.DataFrame = pd.DataFrame()
+        self.games: pd.DataFrame = pd.DataFrame()
         self.changes: pd.DataFrame = pd.DataFrame()
         self.roles: dict[str, tuple[str, ...]] = {}
+        self.brackets: dict[str, str] = {}
         self.seasons: list[tuple[int, str]] = []
         self.patches_by_season: dict[int, list[str]] = {}
         self.all_champions: list[str] = []
         self._meta_cache: dict[tuple[int, str, str], RoleMetaResponse] = {}
-        self._presets_cache: dict[int, DraftPresetsResponse] = {}
+        self._preset_index_cache: dict[int, tuple[list[str], list[DraftPresetSummary], dict[str, tuple[str, int, tuple[str, ...]]]]] = {}
 
     def initialize(self) -> None:
         """Loads and pre-aggregates all datasets into memory on server boot."""
+        self.repo.refresh_derived_csvs_if_stale()
         self.pro_all = self.repo.load_pro_stats()
         self.drafts = self.repo.load_drafts()
+        self.games = self.repo.load_games()
         self.changes = self.repo.load_patch_changes()
         self.roles = self.repo.load_champion_roles()
+        self.brackets = self.repo.load_match_brackets()
         MLEngine.load_artifact()
 
         if not self.pro_all.empty:
@@ -123,6 +136,16 @@ class AppState:
         if not self.drafts.empty and "patch" in self.drafts.columns:
             self.drafts["_season"] = self.drafts["patch"].map(patch_season)
             self.drafts["_canon_patch"] = self.drafts["patch"].map(lambda p: _safe_canonical_patch(p) or str(p))
+
+        self.games = self._prepare_games_frame(self.games)
+
+    @staticmethod
+    def _prepare_games_frame(df: pd.DataFrame) -> pd.DataFrame:
+        """Annotates loaded games DataFrame with _season and _canon_patch columns."""
+        if not df.empty and "patch" in df.columns:
+            df["_season"] = df["patch"].map(patch_season)
+            df["_canon_patch"] = df["patch"].map(lambda p: _safe_canonical_patch(p) or str(p))
+        return df
 
     def _filter_season(self, df: pd.DataFrame, season: int) -> pd.DataFrame:
         """Filters DataFrame by season using precomputed '_season' column if present, falling back to patch_season."""
@@ -248,6 +271,7 @@ class AppState:
                 self.roles,
             )
         except Exception:
+            logging.exception("Failed to explain meta champion %s", champion)
             bullets = []
 
         tactical_drivers = [b for b in bullets if not b.startswith("Synergy with:")]
@@ -290,14 +314,15 @@ class AppState:
             c_changes = self.changes[self.changes["champion"] == champion]
             if season:
                 c_changes = self._filter_season(c_changes, season) if "_season" in c_changes.columns or "patch" in c_changes.columns else c_changes
-            for _, r in c_changes.head(4).iterrows():
-                patch_notes.append(
-                    PatchNoteItem(
-                        patch=str(r["patch"]),
-                        category=str(r["category"]),
-                        detail=str(r["detail"]),
-                    )
+            selected = ChampionExplainer.select_patch_notes(champion, explainer_patch, c_changes, limit=4)
+            patch_notes = [
+                PatchNoteItem(
+                    patch=item["patch"],
+                    category=item["category"],
+                    detail=item["detail"],
                 )
+                for item in selected
+            ]
 
         # Empirical lane counters
         counters = []
@@ -323,6 +348,57 @@ class AppState:
                 )
             )
 
+        if self.games.empty:
+            self.games = self._prepare_games_frame(self.repo.load_games())
+
+        recent_games = self.select_recent_games(
+            champion,
+            season,
+            league,
+            patch,
+            self.games,
+            limit=8,
+        )
+
+        # Top teammate synergies
+        top_synergies = [
+            TeammateSynergyItem(
+                teammate=s["teammate"],
+                teammate_icon=self.ddragon.get_icon_url(s["teammate"]),
+                winrate=_safe_float(s["winrate"], 0.0),
+                wr_lift=_safe_float(s["wr_lift"], 0.0),
+                games=_safe_int(s["games"], 0),
+            )
+            for s in MLEngine.get_top_synergies(champion, top_n=3)
+        ]
+
+        # Patch-by-patch telemetry trendline
+        patch_trend: list[PatchTrendItem] = []
+        champ_meta_rows = meta_df[meta_df["champion"] == champion]
+        if not champ_meta_rows.empty:
+            by_patch = (
+                champ_meta_rows.groupby("patch", as_index=False)
+                .agg(
+                    games_played=("games_played", "sum"),
+                    wins=("wins", "sum"),
+                    bans=("bans", "sum"),
+                    total_games=("total_games", "sum"),
+                )
+                .assign(winrate=lambda d: d["wins"] / d["games_played"].clip(lower=1))
+                .assign(presence=lambda d: (d["games_played"] + d["bans"]) / d["total_games"].clip(lower=1))
+            )
+            by_patch["_sort_key"] = by_patch["patch"].map(patch_sort_key)
+            by_patch = by_patch.sort_values("_sort_key").drop(columns=["_sort_key"])
+            for _, row in by_patch.iterrows():
+                patch_trend.append(
+                    PatchTrendItem(
+                        patch=str(row["patch"]),
+                        winrate=_safe_float(row["winrate"], 0.0),
+                        presence=_safe_float(row["presence"], 0.0),
+                        games_played=_safe_int(row["games_played"], 0),
+                    )
+                )
+
         return ChampionDetailResponse(
             champion=champion,
             icon_url=self.ddragon.get_icon_url(champion),
@@ -343,7 +419,72 @@ class AppState:
             synergy_profile=synergy_profile,
             patch_notes=patch_notes,
             counters=counters,
+            recent_games=recent_games,
+            top_synergies=top_synergies,
+            patch_trend=patch_trend,
         )
+
+    @staticmethod
+    def select_recent_games(
+        champion: str,
+        season: int | None,
+        league: str | None,
+        patch: str | None,
+        games_df: pd.DataFrame | None,
+        limit: int = 8,
+    ) -> list[RecentGameItem]:
+        """Returns up to `limit` newest games matching champion, season, league, and patch filters."""
+        if games_df is None or getattr(games_df, "empty", True):
+            return []
+
+        df = games_df[games_df["champion"] == champion]
+        if df.empty:
+            return []
+
+        if season is not None:
+            if "_season" in df.columns:
+                df = df[df["_season"] == season]
+            elif "patch" in df.columns:
+                df = df[df["patch"].map(patch_season) == season]
+            if df.empty:
+                return []
+
+        if league and league not in ("All Major", "All", "all"):
+            df = df[df["league"] == league]
+            if df.empty:
+                return []
+
+        if patch and not _is_all_patches(patch):
+            tp = _safe_canonical_patch(patch)
+            if tp is None:
+                return []
+            if "_canon_patch" in df.columns:
+                df = df[df["_canon_patch"] == tp]
+            elif "patch" in df.columns:
+                df = df[df["patch"].map(lambda p: _safe_canonical_patch(p) or str(p)) == tp]
+            if df.empty:
+                return []
+
+        if "date" in df.columns:
+            df = df.sort_values("date", ascending=False)
+
+        out: list[RecentGameItem] = []
+        for _, r in df.head(limit).iterrows():
+            out.append(
+                RecentGameItem(
+                    date=str(r.get("date", ""))[:10],
+                    league=str(r.get("league", "")),
+                    patch=str(r.get("_canon_patch") or r.get("patch", "")),
+                    playername=str(r.get("playername", "")),
+                    teamname=str(r.get("teamname", "")),
+                    opponent_team=str(r.get("opponent_team", "")),
+                    result=_safe_int(r.get("result"), 0),
+                    kills=_safe_int(r.get("kills"), 0),
+                    deaths=_safe_int(r.get("deaths"), 0),
+                    assists=_safe_int(r.get("assists"), 0),
+                )
+            )
+        return out
 
     # ── Live Draft Assistant ─────────────────────────────────────────────────
     def evaluate_draft(self, req: DraftEvaluateRequest) -> DraftEvaluateResponse:
@@ -388,7 +529,7 @@ class AppState:
         red_dict.update({f"pick{i}": req.red.get(f"pick{i}") for i in range(1, 6)})
 
         turn_info = DraftEngine.current_turn_info(req.first_side, blue_dict, red_dict)
-        taken = {v for v in {**blue_dict, **red_dict}.values() if v}
+        taken = {v for v in {**blue_dict, **red_dict}.values() if v} | set(req.fearless_locked)
 
         # Role assignments with canonical role keys (TOP, JG, MID, ADC, SUP)
         blue_picks = [blue_dict.get(f"pick{i}") for i in range(1, 6) if blue_dict.get(f"pick{i}")]
@@ -467,7 +608,7 @@ class AppState:
                         self.roles,
                     )[:2]
                 except Exception:
-                    pass
+                    logging.exception("Failed to generate draft recommendation reasons for %s", c_name)
 
                 recommendations.append(
                     DraftRecommendationItem(
@@ -596,13 +737,32 @@ class AppState:
         )
 
     # ── Pro Match Draft Presets ──────────────────────────────────────────────
-    def get_draft_presets(self, season: int = 16) -> DraftPresetsResponse:
-        """Returns historical tournament and regional matches with series game numbers and auto-role sorting."""
-        if season in self._presets_cache:
-            return self._presets_cache[season]
+    @staticmethod
+    def _get_tournament_category(lg: str) -> str:
+        lg_up = lg.upper()
+        if lg_up in ("WLDS", "WORLDS"):
+            return "WORLDS"
+        if lg_up == "MSI":
+            return "MSI"
+        if lg_up in ("FST", "FIRST STAND"):
+            return "FIRST STAND"
+        if lg_up == "EWC":
+            return "EWC"
+        if lg_up in ("LCK", "LPL", "LEC", "LCS"):
+            return lg_up
+        return "REGIONAL"
+
+    def _build_preset_index(
+        self, season: int
+    ) -> tuple[list[str], list[DraftPresetSummary], dict[str, tuple[str, int, tuple[str, ...]]]]:
+        """Builds and caches a sorted summary index per season without running role assignment."""
+        if season in self._preset_index_cache:
+            return self._preset_index_cache[season]
 
         if self.drafts.empty:
-            return DraftPresetsResponse(season=season, presets=[])
+            empty_res: tuple[list[str], list[DraftPresetSummary], dict[str, tuple[str, int, tuple[str, ...]]]] = ([], [], {})
+            self._preset_index_cache[season] = empty_res
+            return empty_res
 
         season_df = self._filter_season(self.drafts, season)
         if season_df.empty:
@@ -610,10 +770,11 @@ class AppState:
 
         required_cols = [f"ban{i}" for i in range(1, 6)] + [f"pick{i}" for i in range(1, 6)]
         clean_df = season_df.dropna(subset=required_cols + ["teamname"]).copy()
+        if "date" in clean_df.columns:
+            clean_df = clean_df.sort_values("date", ascending=True, kind="mergesort")
 
-        # Group games chronologically
         games: dict[str, dict[str, Any]] = {}
-        ordered_gids = []
+        ordered_gids: list[str] = []
         for _, row in clean_df.iterrows():
             gid = str(row["gameid"])
             side = str(row["side"]).strip().capitalize()
@@ -622,29 +783,16 @@ class AppState:
                 ordered_gids.append(gid)
             games[gid][side] = row
 
-        # Tournament categories
-        def get_category(lg: str) -> str:
-            lg_up = lg.upper()
-            if lg_up in ("WLDS", "WORLDS"):
-                return "WORLDS"
-            if lg_up == "MSI":
-                return "MSI"
-            if lg_up in ("FST", "FIRST STAND"):
-                return "FIRST STAND"
-            if lg_up == "EWC":
-                return "EWC"
-            if lg_up in ("LCK", "LPL", "LEC", "LCS"):
-                return lg_up
-            return "REGIONAL"
+        if not self.brackets:
+            self.brackets = self.repo.load_match_brackets()
 
-        # Track series game number per (league, patch, team pair)
         series_tracker: dict[tuple[str, str, frozenset[str]], int] = {}
         prev_series_key = None
         current_game_num = 0
+        series_gids: list[str] = []
 
-        # Build list of candidate matches
-        parsed_matches = []
-        role_norm = {"top": "TOP", "jng": "JG", "mid": "MID", "bot": "ADC", "sup": "SUP"}
+        entries: list[tuple[DraftPresetSummary, int, str]] = []
+        meta_by_gid: dict[str, tuple[str, int, tuple[str, ...]]] = {}
 
         for gid in ordered_gids:
             gdata = games[gid]
@@ -656,6 +804,12 @@ class AppState:
             r_team = str(r["teamname"]).strip()
             lg = str(b["league"]).strip()
             pt = _safe_canonical_patch(b["patch"]) or str(b["patch"]).strip()
+            raw_split = b.get("split")
+            split_str = "" if raw_split is None or pd.isna(raw_split) else str(raw_split).strip()
+            is_playoffs = _safe_int(b.get("playoffs"), 0) == 1
+            raw_date = b.get("date")
+            date_str = "" if raw_date is None or pd.isna(raw_date) else str(raw_date).strip()
+
             pair = frozenset([b_team, r_team])
             series_key = (lg, pt, pair)
 
@@ -663,61 +817,48 @@ class AppState:
                 current_game_num += 1
             else:
                 current_game_num = 1
+                series_gids = []
             prev_series_key = series_key
 
-            # Global set tracker if multiple series occur on same patch
+            explicit_game = _safe_int(b.get("game"), 0)
+            game_num = explicit_game if explicit_game > 0 else current_game_num
+
             set_instance = series_tracker.get(series_key, 0)
             if current_game_num == 1:
                 set_instance += 1
                 series_tracker[series_key] = set_instance
 
             set_prefix = f"Set {set_instance} " if set_instance > 1 else ""
-            game_label = f"[{lg} {pt}] {b_team} vs {r_team} — {set_prefix}Game {current_game_num}"
+            bracket_stage = self.brackets.get(gid, "")
+            if bracket_stage:
+                stage_label = bracket_stage
+            else:
+                stage_parts: list[str] = []
+                if split_str:
+                    stage_parts.append(split_str)
+                if is_playoffs and "playoff" not in split_str.lower() and "final" not in split_str.lower():
+                    stage_parts.append("Playoffs")
+                stage_label = " ".join(stage_parts)
+            header_tag = f"{lg} {pt} · {stage_label}" if stage_label else f"{lg} {pt}"
+            game_label = f"[{header_tag}] {b_team} vs {r_team} — {set_prefix}Game {game_num}"
+            cat = self._get_tournament_category(lg)
 
-            # Auto-assign 5 picks to optimal [TOP, JG, MID, ADC, SUP] roles
-            b_raw_picks = [str(b[f"pick{i}"]) for i in range(1, 6)]
-            r_raw_picks = [str(r[f"pick{i}"]) for i in range(1, 6)]
-
-            b_assigned = DraftEngine.assign_team_roles(b_raw_picks, self.roles)
-            r_assigned = DraftEngine.assign_team_roles(r_raw_picks, self.roles)
-
-            # Map into slot order: pick1=TOP, pick2=JG, pick3=MID, pick4=ADC, pick5=SUP
-            b_sorted_picks = [c for _, c in b_assigned]
-            r_sorted_picks = [c for _, c in r_assigned]
-
-            blue_slots = {f"ban{i}": str(b[f"ban{i}"]) for i in range(1, 6)}
-            for i, c in enumerate(b_sorted_picks, 1):
-                blue_slots[f"pick{i}"] = c
-
-            red_slots = {f"ban{i}": str(r[f"ban{i}"]) for i in range(1, 6)}
-            for i, c in enumerate(r_sorted_picks, 1):
-                red_slots[f"pick{i}"] = c
-
-            winner = "Blue" if int(b.get("result", 0)) == 1 else "Red"
-            first_side = "Red" if str(r.get("firstPick")) in ("1", "1.0", "True") else "Blue"
-            cat = get_category(lg)
-
-            parsed_matches.append(
-                DraftPresetItem(
-                    game_id=gid,
-                    label=game_label,
-                    season=season,
-                    league=lg,
-                    tournament_category=cat,
-                    patch=pt,
-                    game_number=current_game_num,
-                    blue_team=b_team,
-                    red_team=r_team,
-                    first_side=first_side,
-                    winner=winner,
-                    blue=blue_slots,
-                    red=red_slots,
-                    blue_roles=["TOP", "JG", "MID", "ADC", "SUP"],
-                    red_roles=["TOP", "JG", "MID", "ADC", "SUP"],
-                )
+            summary = DraftPresetSummary(
+                game_id=gid,
+                label=game_label,
+                league=lg,
+                tournament_category=cat,
+                patch=pt,
+                split=split_str,
+                playoffs=is_playoffs,
+                stage=stage_label,
+                blue_team=b_team,
+                red_team=r_team,
             )
+            entries.append((summary, game_num, date_str))
+            meta_by_gid[gid] = (game_label, game_num, tuple(series_gids))
+            series_gids.append(gid)
 
-        # Priority scoring for marquee order
         prio_map = {
             "WORLDS": 100,
             "MSI": 90,
@@ -735,23 +876,191 @@ class AppState:
             "JD Gaming", "FlyQuest", "Fnatic", "Cloud9", "Movistar KOI", "Karmine Corp"
         }
 
-        def match_sort_key(m: DraftPresetItem):
+        def match_sort_key(entry: tuple[DraftPresetSummary, int, str]):
+            m, g_num, d_str = entry
             base_prio = prio_map.get(m.tournament_category, 10)
-            team_bonus = 20 if (m.blue_team in marquee_teams and m.red_team in marquee_teams) else (10 if (m.blue_team in marquee_teams or m.red_team in marquee_teams) else 0)
-            p_sort = patch_sort_key(m.patch)
-            return (base_prio + team_bonus, p_sort, -m.game_number)
+            team_bonus = (
+                20
+                if (m.blue_team in marquee_teams and m.red_team in marquee_teams)
+                else (10 if (m.blue_team in marquee_teams or m.red_team in marquee_teams) else 0)
+            )
+            try:
+                p_sort = patch_sort_key(m.patch)
+            except (ValueError, TypeError):
+                p_sort = (0, 0)
+            return (base_prio + team_bonus, p_sort, d_str, -g_num)
 
-        parsed_matches.sort(key=match_sort_key, reverse=True)
+        entries.sort(key=match_sort_key, reverse=True)
+        summaries = [e[0] for e in entries]
+        distinct_leagues = sorted(list({m.league for m in summaries}))
 
-        # Collect distinct leagues present
-        distinct_leagues = sorted(list({m.league for m in parsed_matches}))
-        res = DraftPresetsResponse(
+        cached = (distinct_leagues, summaries, meta_by_gid)
+        self._preset_index_cache[season] = cached
+        return cached
+
+    def get_draft_presets(
+        self,
+        season: int = 16,
+        category: str = "ALL",
+        q: str = "",
+        offset: int = 0,
+        limit: int = 100,
+    ) -> DraftPresetsResponse:
+        """Returns a paginated slice of filtered historical match summaries for the given season."""
+        distinct_leagues, summaries, _ = self._build_preset_index(season)
+        if not summaries:
+            return DraftPresetsResponse(season=season, total_count=0, leagues=distinct_leagues, presets=[])
+
+        cat_up = (category or "ALL").strip().upper()
+        q_norm = (q or "").strip().lower()
+        non_regional = {"WORLDS", "MSI", "FIRST STAND", "EWC", "LCK", "LPL", "LEC", "LCS"}
+
+        filtered: list[DraftPresetSummary] = []
+        for item in summaries:
+            if cat_up != "ALL":
+                item_cat = item.tournament_category.upper()
+                if cat_up == "REGIONAL":
+                    if item_cat in non_regional:
+                        continue
+                elif item_cat != cat_up:
+                    continue
+
+            if q_norm:
+                if (
+                    q_norm not in item.label.lower()
+                    and q_norm not in item.blue_team.lower()
+                    and q_norm not in item.red_team.lower()
+                    and q_norm not in item.patch.lower()
+                ):
+                    continue
+
+            filtered.append(item)
+
+        page = filtered[offset : offset + limit]
+        return DraftPresetsResponse(
             season=season,
+            total_count=len(filtered),
             leagues=distinct_leagues,
-            presets=parsed_matches,
+            presets=page,
         )
-        self._presets_cache[season] = res
-        return res
+
+    def get_draft_preset_detail(self, game_id: str) -> DraftPresetItem | None:
+        """Builds one full role-sorted DraftPresetItem for a single game_id, or None if missing."""
+        if self.drafts.empty or not game_id:
+            return None
+
+        gid_str = str(game_id)
+        game_rows = self.drafts[self.drafts["gameid"].astype(str) == gid_str]
+        if game_rows.empty:
+            return None
+
+        required_cols = [f"ban{i}" for i in range(1, 6)] + [f"pick{i}" for i in range(1, 6)]
+        game_rows = game_rows.dropna(subset=required_cols + ["teamname"])
+        if game_rows.empty:
+            return None
+
+        sides: dict[str, Any] = {}
+        for _, row in game_rows.iterrows():
+            side = str(row["side"]).strip().capitalize()
+            sides[side] = row
+
+        b, r = sides.get("Blue"), sides.get("Red")
+        if b is None or r is None:
+            return None
+
+        b_team = str(b["teamname"]).strip()
+        r_team = str(r["teamname"]).strip()
+        lg = str(b["league"]).strip()
+        pt = _safe_canonical_patch(b["patch"]) or str(b["patch"]).strip()
+        try:
+            season = int(b["_season"]) if "_season" in b and pd.notna(b["_season"]) else patch_season(pt)
+        except Exception:
+            season = patch_season(pt)
+
+        _, _, meta_by_gid = self._build_preset_index(season)
+        game_label, game_num, earlier_gids = meta_by_gid.get(
+            gid_str, (f"[{lg} {pt}] {b_team} vs {r_team} — Game 1", 1, ())
+        )
+
+        b_raw_picks = [str(b[f"pick{i}"]) for i in range(1, 6)]
+        r_raw_picks = [str(r[f"pick{i}"]) for i in range(1, 6)]
+
+        earlier_picks: list[str] = []
+        earlier_sides: dict[str, str] = {}
+        if earlier_gids:
+            seen_earlier: set[str] = set()
+            earlier_df = self.drafts[self.drafts["gameid"].astype(str).isin(earlier_gids)]
+            by_gid: dict[str, list[Any]] = {}
+            for _, erow in earlier_df.iterrows():
+                by_gid.setdefault(str(erow["gameid"]), []).append(erow)
+            for egid in earlier_gids:
+                for erow in by_gid.get(egid, []):
+                    erow_side = str(erow.get("side", "")).strip().capitalize()
+                    for i in range(1, 6):
+                        champ = erow.get(f"pick{i}")
+                        if champ and pd.notna(champ):
+                            c_str = str(champ).strip()
+                            if c_str and c_str not in seen_earlier:
+                                seen_earlier.add(c_str)
+                                earlier_picks.append(c_str)
+                                if erow_side in ("Blue", "Red"):
+                                    earlier_sides[c_str] = erow_side
+
+        own_picks = set(b_raw_picks) | set(r_raw_picks)
+        is_non_fearless = bool(own_picks & set(earlier_picks))
+        fearless_locked = [] if is_non_fearless else earlier_picks
+        fearless_locked_sides = {} if is_non_fearless else earlier_sides
+
+        b_assigned = DraftEngine.assign_team_roles(b_raw_picks, self.roles)
+        r_assigned = DraftEngine.assign_team_roles(r_raw_picks, self.roles)
+
+        blue_slots = {f"ban{i}": str(b[f"ban{i}"]) for i in range(1, 6)}
+        for i, (_, c) in enumerate(b_assigned, 1):
+            blue_slots[f"pick{i}"] = c
+
+        red_slots = {f"ban{i}": str(r[f"ban{i}"]) for i in range(1, 6)}
+        for i, (_, c) in enumerate(r_assigned, 1):
+            red_slots[f"pick{i}"] = c
+
+        winner = "Blue" if _safe_int(b.get("result"), 0) == 1 else "Red"
+        first_side = "Red" if str(r.get("firstPick")) in ("1", "1.0", "True") else "Blue"
+        cat = self._get_tournament_category(lg)
+        raw_split = b.get("split")
+        split_str = "" if raw_split is None or pd.isna(raw_split) else str(raw_split).strip()
+        is_playoffs = _safe_int(b.get("playoffs"), 0) == 1
+        bracket_stage = self.brackets.get(gid_str, "")
+        if bracket_stage:
+            stage_label = bracket_stage
+        else:
+            stage_parts: list[str] = []
+            if split_str:
+                stage_parts.append(split_str)
+            if is_playoffs and "playoff" not in split_str.lower() and "final" not in split_str.lower():
+                stage_parts.append("Playoffs")
+            stage_label = " ".join(stage_parts)
+
+        return DraftPresetItem(
+            game_id=gid_str,
+            label=game_label,
+            season=season,
+            league=lg,
+            tournament_category=cat,
+            patch=pt,
+            split=split_str,
+            playoffs=is_playoffs,
+            stage=stage_label,
+            game_number=game_num,
+            blue_team=b_team,
+            red_team=r_team,
+            first_side=first_side,
+            winner=winner,
+            blue=blue_slots,
+            red=red_slots,
+            blue_roles=["TOP", "JG", "MID", "ADC", "SUP"],
+            red_roles=["TOP", "JG", "MID", "ADC", "SUP"],
+            fearless_locked=fearless_locked,
+            fearless_locked_sides=fearless_locked_sides,
+        )
 
     # ── Scouting Console ─────────────────────────────────────────────────────
     def get_scout_detail(self, champion: str, season: int = 16) -> ChampionScoutResponse:
@@ -827,14 +1136,15 @@ class AppState:
             c_changes = self.changes[self.changes["champion"] == champion]
             if season:
                 c_changes = self._filter_season(c_changes, season) if "_season" in c_changes.columns or "patch" in c_changes.columns else c_changes
-            for _, r in c_changes.head(4).iterrows():
-                patch_notes.append(
-                    PatchNoteItem(
-                        patch=str(r["patch"]),
-                        category=str(r["category"]),
-                        detail=str(r["detail"]),
-                    )
+            selected = ChampionExplainer.select_patch_notes(champion, "All Patches", c_changes, limit=4)
+            patch_notes = [
+                PatchNoteItem(
+                    patch=item["patch"],
+                    category=item["category"],
+                    detail=item["detail"],
                 )
+                for item in selected
+            ]
 
         # Patch trendline
         patch_trend = []
@@ -874,6 +1184,271 @@ class AppState:
             top_synergies=top_synergies,
             patch_notes=patch_notes,
             patch_trend=patch_trend,
+        )
+
+    # ── Team & Player Scouting ───────────────────────────────────────────────
+    def _ensure_games_loaded(self) -> pd.DataFrame:
+        if self.games.empty:
+            self.games = self._prepare_games_frame(self.repo.load_games())
+        return self.games
+
+    @staticmethod
+    def _filter_scout_league(df: pd.DataFrame, league: str) -> pd.DataFrame:
+        if df.empty or not league:
+            return df
+        norm = str(league).strip()
+        if norm.upper() in ("ALL", "ALL MAJOR"):
+            return df
+        if "league" not in df.columns:
+            return df
+        return df[df["league"].astype(str).str.lower() == norm.lower()]
+
+    def get_scout_teams(self, season: int = 16, league: str = "ALL") -> TeamListResponse:
+        games_df = self._ensure_games_loaded()
+        source = games_df if not games_df.empty else self.drafts
+        if source.empty or "teamname" not in source.columns:
+            return TeamListResponse(season=season, league=league, teams=[])
+
+        scoped = self._filter_season(source, season)
+        scoped = self._filter_scout_league(scoped, league)
+        if scoped.empty:
+            return TeamListResponse(season=season, league=league, teams=[])
+
+        valid = scoped[scoped["teamname"].notna()].copy()
+        valid["_team_str"] = valid["teamname"].astype(str).str.strip()
+        valid = valid[(valid["_team_str"] != "") & (valid["_team_str"].str.lower() != "unknown") & (valid["_team_str"].str.lower() != "nan")]
+        if valid.empty:
+            return TeamListResponse(season=season, league=league, teams=[])
+
+        if "gameid" in valid.columns:
+            counts = valid.groupby("_team_str")["gameid"].nunique().sort_values(ascending=False)
+        else:
+            counts = valid["_team_str"].value_counts()
+
+        teams = [str(t) for t in counts.index.tolist()]
+        return TeamListResponse(season=season, league=league, teams=teams)
+
+    def _aggregate_draft_champions(self, df: pd.DataFrame, cols: list[str], total_games: int, limit: int = 8) -> list[TeamBanStatItem]:
+        if df.empty or total_games <= 0:
+            return []
+        counts: dict[str, int] = {}
+        for col in cols:
+            if col not in df.columns:
+                continue
+            for val in df[col].dropna().astype(str):
+                champ = val.strip()
+                if not champ or champ.lower() in ("nan", "none", "unknown"):
+                    continue
+                counts[champ] = counts.get(champ, 0) + 1
+        ranked = sorted(counts.items(), key=lambda x: (-x[1], x[0]))[:limit]
+        return [
+            TeamBanStatItem(
+                champion=champ,
+                icon_url=self.ddragon.get_icon_url(champ),
+                count=cnt,
+                rate=round(cnt / total_games, 4),
+            )
+            for champ, cnt in ranked
+        ]
+
+    def get_team_scout(self, team: str, season: int = 16, league: str = "ALL") -> TeamScoutResponse:
+        games_df = self._ensure_games_loaded()
+        season_games = self._filter_season(games_df, season)
+        season_drafts = self._filter_season(self.drafts, season)
+
+        team_query = str(team or "").strip()
+        canonical_team = team_query
+
+        # Resolve canonical team name case-insensitively from games or drafts
+        for df in (season_games, season_drafts):
+            if not df.empty and "teamname" in df.columns and team_query:
+                names = df["teamname"].dropna().astype(str).unique().tolist()
+                exact = [n for n in names if n == team_query]
+                if exact:
+                    canonical_team = exact[0]
+                    break
+                ci = [n for n in names if n.lower() == team_query.lower()]
+                if ci:
+                    canonical_team = ci[0]
+                    break
+
+        team_season_games = (
+            season_games[season_games["teamname"].astype(str) == canonical_team]
+            if not season_games.empty and "teamname" in season_games.columns
+            else pd.DataFrame()
+        )
+        leagues_played = (
+            sorted(team_season_games["league"].dropna().astype(str).unique().tolist())
+            if not team_season_games.empty and "league" in team_season_games.columns
+            else []
+        )
+
+        team_games = self._filter_scout_league(team_season_games, league)
+
+        # Team KPIs & Side Splits (deduplicated per gameid)
+        total_games = wins = losses = 0
+        blue_games = blue_wins = red_games = red_wins = 0
+        if not team_games.empty and "gameid" in team_games.columns:
+            match_rows = team_games.drop_duplicates(subset=["gameid"]).copy()
+            total_games = len(match_rows)
+            results = pd.to_numeric(match_rows["result"], errors="coerce").fillna(0).astype(int)
+            wins = int((results == 1).sum())
+            losses = max(0, total_games - wins)
+
+            if "side" in match_rows.columns:
+                sides = match_rows["side"].astype(str).str.strip().str.lower()
+                blue_mask = sides == "blue"
+                red_mask = sides == "red"
+                blue_games = int(blue_mask.sum())
+                blue_wins = int((results[blue_mask] == 1).sum())
+                red_games = int(red_mask.sum())
+                red_wins = int((results[red_mask] == 1).sum())
+
+        winrate = round(wins / total_games, 4) if total_games > 0 else 0.0
+        blue_winrate = round(blue_wins / blue_games, 4) if blue_games > 0 else 0.0
+        red_winrate = round(red_wins / red_games, 4) if red_games > 0 else 0.0
+
+        # Draft tendencies (Opponent Target Bans & Team Priority Picks)
+        scoped_drafts = self._filter_scout_league(season_drafts, league)
+        bans_against_team: list[TeamBanStatItem] = []
+        priority_picks: list[TeamBanStatItem] = []
+        if not scoped_drafts.empty and "teamname" in scoped_drafts.columns:
+            team_drafts = scoped_drafts[scoped_drafts["teamname"].astype(str) == canonical_team]
+            if not team_drafts.empty:
+                priority_picks = self._aggregate_draft_champions(
+                    team_drafts,
+                    ["pick1", "pick2", "pick3", "pick4", "pick5"],
+                    total_games=len(team_drafts),
+                    limit=8,
+                )
+                if "gameid" in team_drafts.columns:
+                    team_gids = set(team_drafts["gameid"].astype(str).tolist())
+                    opp_drafts = scoped_drafts[
+                        (scoped_drafts["gameid"].astype(str).isin(team_gids))
+                        & (scoped_drafts["teamname"].astype(str) != canonical_team)
+                    ]
+                    if not opp_drafts.empty:
+                        bans_against_team = self._aggregate_draft_champions(
+                            opp_drafts,
+                            ["ban1", "ban2", "ban3", "ban4", "ban5"],
+                            total_games=len(opp_drafts),
+                            limit=8,
+                        )
+
+        # Fallback team KPIs from drafts if games table was unavailable
+        if total_games == 0 and not scoped_drafts.empty and "teamname" in scoped_drafts.columns:
+            td = scoped_drafts[scoped_drafts["teamname"].astype(str) == canonical_team]
+            if not td.empty:
+                total_games = len(td)
+                res = pd.to_numeric(td["result"], errors="coerce").fillna(0).astype(int)
+                wins = int((res == 1).sum())
+                losses = max(0, total_games - wins)
+                winrate = round(wins / total_games, 4) if total_games > 0 else 0.0
+                if "side" in td.columns:
+                    sides = td["side"].astype(str).str.strip().str.lower()
+                    bm = sides == "blue"
+                    rm = sides == "red"
+                    blue_games = int(bm.sum())
+                    blue_wins = int((res[bm] == 1).sum())
+                    red_games = int(rm.sum())
+                    red_wins = int((res[rm] == 1).sum())
+                    blue_winrate = round(blue_wins / blue_games, 4) if blue_games > 0 else 0.0
+                    red_winrate = round(red_wins / red_games, 4) if red_games > 0 else 0.0
+
+        # Roster & Player Champion Pools
+        role_order = {"top": 0, "jng": 1, "mid": 2, "bot": 3, "sup": 4}
+        role_labels = {"top": "TOP", "jng": "JG", "mid": "MID", "bot": "ADC", "sup": "SUP"}
+        players: list[PlayerScoutItem] = []
+
+        if not team_games.empty and "playername" in team_games.columns:
+            valid_pg = team_games[team_games["playername"].notna()].copy()
+            valid_pg["_player"] = valid_pg["playername"].astype(str).str.strip()
+            valid_pg = valid_pg[(valid_pg["_player"] != "") & (valid_pg["_player"].str.lower() != "nan")]
+
+            temp_players: list[tuple[int, int, str, PlayerScoutItem]] = []
+            for pname, p_df in valid_pg.groupby("_player"):
+                p_games = len(p_df)
+                p_res = pd.to_numeric(p_df["result"], errors="coerce").fillna(0).astype(int)
+                p_wins = int((p_res == 1).sum())
+                p_losses = max(0, p_games - p_wins)
+                p_wr = round(p_wins / p_games, 4) if p_games > 0 else 0.0
+                k = float(pd.to_numeric(p_df.get("kills", 0), errors="coerce").fillna(0).sum())
+                d = float(pd.to_numeric(p_df.get("deaths", 0), errors="coerce").fillna(0).sum())
+                a = float(pd.to_numeric(p_df.get("assists", 0), errors="coerce").fillna(0).sum())
+                p_kda = round((k + a) / max(1.0, d), 2)
+
+                pos_raw = ""
+                if "position" in p_df.columns and not p_df["position"].dropna().empty:
+                    pos_raw = str(p_df["position"].dropna().astype(str).str.lower().mode().iloc[0]).strip()
+                pos_display = role_labels.get(pos_raw, pos_raw.upper() if pos_raw else "FLEX")
+
+                champ_pool: list[PlayerChampionPoolItem] = []
+                if "champion" in p_df.columns:
+                    for cname, c_df in p_df.groupby("champion"):
+                        c_str = str(cname).strip()
+                        if not c_str or c_str.lower() == "nan":
+                            continue
+                        cg = len(c_df)
+                        cres = pd.to_numeric(c_df["result"], errors="coerce").fillna(0).astype(int)
+                        cw = int((cres == 1).sum())
+                        cl = max(0, cg - cw)
+                        cwr = round(cw / cg, 4) if cg > 0 else 0.0
+                        ck = float(pd.to_numeric(c_df.get("kills", 0), errors="coerce").fillna(0).sum())
+                        cd = float(pd.to_numeric(c_df.get("deaths", 0), errors="coerce").fillna(0).sum())
+                        ca = float(pd.to_numeric(c_df.get("assists", 0), errors="coerce").fillna(0).sum())
+                        ckda = round((ck + ca) / max(1.0, cd), 2)
+                        champ_pool.append(
+                            PlayerChampionPoolItem(
+                                champion=c_str,
+                                icon_url=self.ddragon.get_icon_url(c_str),
+                                games=cg,
+                                wins=cw,
+                                losses=cl,
+                                winrate=cwr,
+                                kda=ckda,
+                            )
+                        )
+                champ_pool.sort(key=lambda item: (-item.games, -item.winrate, item.champion))
+
+                temp_players.append(
+                    (
+                        role_order.get(pos_raw, 99),
+                        -p_games,
+                        str(pname),
+                        PlayerScoutItem(
+                            playername=str(pname),
+                            position=pos_display,
+                            games=p_games,
+                            wins=p_wins,
+                            losses=p_losses,
+                            winrate=p_wr,
+                            kda=p_kda,
+                            champion_pool=champ_pool[:6],
+                        ),
+                    )
+                )
+
+            temp_players.sort(key=lambda x: (x[0], x[1], x[2]))
+            players = [item[3] for item in temp_players]
+
+        return TeamScoutResponse(
+            team=canonical_team,
+            season=season,
+            league=league,
+            leagues_played=leagues_played,
+            total_games=total_games,
+            wins=wins,
+            losses=losses,
+            winrate=winrate,
+            blue_games=blue_games,
+            blue_wins=blue_wins,
+            blue_winrate=blue_winrate,
+            red_games=red_games,
+            red_wins=red_wins,
+            red_winrate=red_winrate,
+            bans_against_team=bans_against_team,
+            priority_picks=priority_picks,
+            players=players,
         )
 
     # ── Meta Leaderboard ─────────────────────────────────────────────────────

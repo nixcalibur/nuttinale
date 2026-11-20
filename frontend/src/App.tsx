@@ -15,7 +15,6 @@ export const App: React.FC = () => {
   const [patch, setPatch] = useState<string>('All Patches');
   const [activeSection, setActiveSection] = useState<string>('meta');
   const [metaData, setMetaData] = useState<RoleMetaResponse | null>(null);
-  const [isBackendConnected, setIsBackendConnected] = useState<boolean>(false);
 
   // Load initial global filter metadata
   useEffect(() => {
@@ -24,14 +23,12 @@ export const App: React.FC = () => {
       .then((data) => {
         if (!isMounted) return;
         setFilters(data);
-        setIsBackendConnected(true);
         if (data.seasons.length > 0 && !data.seasons.some((s) => s.id === season)) {
           setSeason(data.seasons[0].id);
         }
       })
       .catch((err) => {
         console.error('Failed to load API filter options:', err);
-        setIsBackendConnected(false);
       });
 
     return () => {
@@ -44,7 +41,6 @@ export const App: React.FC = () => {
     try {
       const data = await fetchMeta(season, league, patch);
       setMetaData(data);
-      setIsBackendConnected(true);
     } catch (err) {
       console.error('Failed to load role meta:', err);
     }
@@ -85,8 +81,6 @@ export const App: React.FC = () => {
       <TopNav
         activeSection={activeSection}
         onNavigate={handleNavigate}
-        seasonLabel={`SEASON ${season}`}
-        isBackendConnected={isBackendConnected}
       />
 
       <main>
@@ -126,8 +120,9 @@ export const App: React.FC = () => {
       </main>
 
       <Footer
-        seasonLabel={`Season ${season}`}
-        patchLabel={patch}
+        onNavigate={handleNavigate}
+        championCount={filters?.champions.length}
+        latestPatch={currentPatches[1]}
       />
     </div>
   );

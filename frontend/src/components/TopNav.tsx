@@ -1,25 +1,18 @@
 import React from 'react';
-import { Activity, Radio } from 'lucide-react';
 
 interface TopNavProps {
   activeSection: string;
   onNavigate: (section: string) => void;
-  seasonLabel: string;
-  isBackendConnected: boolean;
 }
 
 export const TopNav: React.FC<TopNavProps> = ({
   activeSection,
   onNavigate,
-  seasonLabel,
-  isBackendConnected,
 }) => {
   return (
     <nav className="top-nav">
       <div className="nav-brand" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-        <Activity size={20} className="nav-accent" />
         <span>LOL PRO INTELLIGENCE</span>
-        <span className="nav-region-badge">{seasonLabel}</span>
       </div>
 
       <div className="nav-links">
@@ -55,11 +48,6 @@ export const TopNav: React.FC<TopNavProps> = ({
         >
           LEADERBOARD
         </button>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.75rem', color: isBackendConnected ? 'var(--color-success)' : 'var(--color-muted)', whiteSpace: 'nowrap', flexShrink: 0 }}>
-          <Radio size={14} />
-          <span>{isBackendConnected ? 'API ONLINE' : 'CONNECTING'}</span>
-        </div>
       </div>
     </nav>
   );

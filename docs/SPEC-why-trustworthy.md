@@ -6,25 +6,28 @@ Source intent: `docs/intent/why-brief.md` (confirmed 2026-09-07).
 
 Make the Pro Play Brief “Why {champ}?” panel good enough that the user can explain a contested champ to a friend in one breath from the bullets alone.
 
-**User:** personal Streamlit tool (friends later; not public).
+**User:** personal tool — FastAPI backend + React SPA frontend (friends later; not public).
 
 **In scope**
 
-- Why bullets for a champ selected from the brief, for the current brief league + latest patch in that filter
+- API + frontend is the app (FastAPI backend + React SPA frontend)
+- Why bullets for a champ selected from the brief/meta drawer, for the current filter
 - Signals: presence, pick/ban split, first-pick rate (from drafts), patch-note lines (wiki ingest already present)
+- Lane counters and teammate synergy (via `core/matchup_engine.py` and `core/ml_engine.py`)
 - Optional: presence change vs previous patch when data exists
-- Keep UI as click-a-champ → bullets (no new tabs)
+- Keep UI as click-a-champ → drawer/bullets
 
 **Out of scope**
 
-- Matchups, synergy, player comfort, team tendencies
 - Public deploy / auth
+- Player comfort / team tendencies
 - DDragon stat diffs (option 2 — later)
 - Reworking Pro Stats / Draft tabs beyond shared data loads
 
 ## Tech Stack
 
-- Python 3.x, Streamlit, pandas, SQLAlchemy/Postgres (existing)
+- Python 3.x, FastAPI, React (Vite + TypeScript), pandas, SQLAlchemy/Postgres
+- Why bullets & patch-note selection live in `core/explainer.py`
 - Wiki patch notes via `ingestion/patch_notes.py` + `patch_champion_changes` / `patch_changes.csv`
 - Drafts via `pro_drafts.csv`
 - Tests: `unittest` under `tests/`
@@ -32,7 +35,7 @@ Make the Pro Play Brief “Why {champ}?” panel good enough that the user can e
 ## Commands
 
 ```
-Dev:     python -m streamlit run dashboard.py
+Dev:     .\run_app.ps1 (or .\run_app.ps1 -Dev)
 Test:    python -m unittest discover -s tests -q
 Ingest notes:
   python -m ingestion.patch_notes --from-pro-csv pro_champion_stats.csv
@@ -42,20 +45,20 @@ Ingest notes:
 ## Project Structure
 
 ```
-docs/intent/why-brief.md   → confirmed intent
+docs/intent/why-brief.md     → confirmed intent
 docs/SPEC-why-trustworthy.md → this spec
-explanation.py             → Why bullets (deepen here)
-draft.py                   → first_pick_rates (reuse)
-brief.py                   → cards only; not Why
-dashboard.py               → load data + render Why
-ingestion/patch_notes.py   → wiki fetch
-tests/test_explain.py      → Why acceptance tests
-tests/test_draft.py        → first-pick helpers
+api/                         → FastAPI endpoints and AppState service
+core/explainer.py            → Why bullets & shared select_patch_notes
+core/draft_engine.py         → first_pick_rates (reuse)
+frontend/                    → React SPA (Role Meta, Draft Arena, Scouting)
+ingestion/patch_notes.py     → wiki fetch
+tests/test_explain.py        → Why acceptance tests
+tests/test_draft.py          → first-pick helpers
 ```
 
 ## Code Style
 
-Match existing modules: small pure functions, no Streamlit inside `explanation.py` / `draft.py`.
+Match existing modules: small pure functions, no FastAPI/HTTP inside `core/explainer.py` / `core/draft_engine.py`.
 
 ```python
 def explain_priority(champ, patch, league, stats_df, drafts_df, changes_df) -> list[str]:
@@ -70,15 +73,15 @@ def explain_priority(champ, patch, league, stats_df, drafts_df, changes_df) -> l
 ## Testing Strategy
 
 - Framework: `unittest`, files in `tests/`
-- Levels: unit only for `explain_priority` / first-pick; no Streamlit e2e required for this slice
+- Levels: unit for `explain_priority` / `select_patch_notes` / first-pick and FastAPI integration via `TestClient`
 - Coverage expectation: every new bullet type has a failing-then-passing test with tiny DataFrames
-- Manual check: Streamlit — click a brief champ that has notes + first-pick signal
+- Manual check: Role Meta / Scouting drawer — click a champion that has notes + first-pick signal
 
 ## Boundaries
 
-- **Always:** run `python -m unittest discover -s tests -q` before calling the slice done; keep Why logic out of `dashboard.py`
-- **Ask first:** new dependencies; Postgres schema changes beyond existing `patch_champion_changes`; changing brief card layout substantially
-- **Never:** invent narrative without a number; claim matchups/comfort; commit `.env` / secrets
+- **Always:** run `python -m unittest discover -s tests -q` before calling the slice done; keep Why logic inside `core/explainer.py`
+- **Ask first:** new dependencies; Postgres schema changes beyond existing `patch_champion_changes`; changing card layout substantially
+- **Never:** invent a number without data; claim player comfort; commit `.env` / secrets (lane counters and teammate synergy may be stated when the engines return them)
 
 ## Success Criteria
 

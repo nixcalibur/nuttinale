@@ -4,10 +4,12 @@ import {
   ChevronDown,
   ChevronUp,
   X,
-  TrendingUp,
+  Search,
+  History,
   FileText,
-  Users,
   ShieldAlert,
+  Users,
+  TrendingUp,
 } from 'lucide-react';
 import type {
   RoleMetaResponse,
@@ -93,7 +95,7 @@ export const MetaSection: React.FC<MetaSectionProps> = ({
   return (
     <section id="role-meta" style={{ marginBottom: '40px' }}>
       <div className="section-header">
-        <h2 className="section-title">ROLE META DIRECTORY</h2>
+        <h2 className="section-title">META</h2>
         <p className="section-desc">
           Top competitive priorities sorted by presence, win rate, and pick/ban priority.
         </p>
@@ -294,35 +296,70 @@ export const MetaSection: React.FC<MetaSectionProps> = ({
 
               {/* Detail Grid */}
               <div className="drawer-grid">
-                {/* Tactical Drivers */}
+                {/* Recent Games */}
                 <div className="drawer-card">
                   <div className="drawer-card-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <TrendingUp size={16} />
-                    <span>TACTICAL DRIVERS & ROLE IDENTITY</span>
+                    <History size={16} />
+                    <span>RECENT GAMES</span>
                   </div>
-                  {detail.tactical_drivers.length === 0 ? (
+                  {(!detail.recent_games || detail.recent_games.length === 0) ? (
                     <p style={{ fontSize: '0.82rem', color: 'var(--color-muted)' }}>
-                      Standard meta pick with stable empirical metrics.
+                      No recorded pro games match the current filters.
                     </p>
                   ) : (
-                    <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '0.84rem', lineHeight: '1.6', color: 'var(--color-ink-2)' }}>
-                      {detail.tactical_drivers.map((drv, idx) => (
-                        <li key={idx}>{drv}</li>
-                      ))}
-                    </ul>
-                  )}
-
-                  {detail.synergy_profile.length > 0 && (
-                    <div style={{ marginTop: '16px' }}>
-                      <div className="drawer-card-title" style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.82rem' }}>
-                        <Users size={15} />
-                        <span>SYNERGY PROFILES</span>
-                      </div>
-                      <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '0.82rem', lineHeight: '1.6', color: 'var(--color-ink-2)' }}>
-                        {detail.synergy_profile.map((syn, idx) => (
-                          <li key={idx}>{syn}</li>
-                        ))}
-                      </ul>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      {detail.recent_games.map((g, idx) => {
+                        const isWin = g.result === 1;
+                        return (
+                          <div
+                            key={`${g.date}-${g.playername}-${idx}`}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: '8px',
+                              background: 'var(--color-paper)',
+                              padding: '6px 10px',
+                              borderRadius: '6px',
+                              border: '1px solid var(--color-rule)',
+                              fontSize: '0.78rem',
+                              fontVariantNumeric: 'tabular-nums',
+                            }}
+                          >
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                <span style={{ color: 'var(--color-muted)', fontSize: '0.72rem' }}>{g.date}</span>
+                                <span style={{ fontWeight: 700, color: 'var(--color-accent)', fontSize: '0.72rem' }}>
+                                  {g.league}
+                                </span>
+                                <span style={{ fontWeight: 700, color: 'var(--color-ink-2)' }}>
+                                  {g.playername}
+                                </span>
+                              </div>
+                              <div style={{ color: 'var(--color-muted)', fontSize: '0.74rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {g.teamname} vs {g.opponent_team}
+                              </div>
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                              <span style={{ fontWeight: 700, color: 'var(--color-ink-2)' }}>
+                                {g.kills}/{g.deaths}/{g.assists}
+                              </span>
+                              <span
+                                style={{
+                                  fontWeight: 800,
+                                  fontSize: '0.72rem',
+                                  padding: '2px 7px',
+                                  borderRadius: '4px',
+                                  background: isWin ? 'rgba(34, 197, 94, 0.14)' : 'rgba(239, 68, 68, 0.14)',
+                                  color: isWin ? 'var(--color-success)' : 'var(--color-error)',
+                                }}
+                              >
+                                {isWin ? 'W' : 'L'}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -411,6 +448,81 @@ export const MetaSection: React.FC<MetaSectionProps> = ({
                   )}
                 </div>
               </div>
+
+              {/* Top Teammate Synergies & Patch-by-Patch Trendline */}
+              {((detail.top_synergies && detail.top_synergies.length > 0) ||
+                (detail.patch_trend && detail.patch_trend.length > 0)) && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginTop: '16px' }}>
+                  {detail.top_synergies && detail.top_synergies.length > 0 && (
+                    <div className="drawer-card">
+                      <div className="drawer-card-title" style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--color-success)' }}>
+                        <Users size={16} />
+                        <span>TOP TEAMMATE SYNERGIES</span>
+                      </div>
+                      <div
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                          gap: '8px',
+                        }}
+                      >
+                        {detail.top_synergies.map((s) => (
+                          <div
+                            key={s.teammate}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              padding: '8px 10px',
+                              background: 'var(--color-paper)',
+                              borderRadius: '4px',
+                              border: '1px solid var(--color-rule)',
+                            }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                              <img
+                                src={s.teammate_icon}
+                                alt={s.teammate}
+                                loading="lazy"
+                                referrerPolicy="no-referrer"
+                                style={{ width: '30px', height: '30px', borderRadius: '4px' }}
+                                onError={(e) => {
+                                  (e.currentTarget as HTMLImageElement).style.display = 'none';
+                                }}
+                              />
+                              <div>
+                                <div style={{ fontSize: '0.84rem', fontWeight: 700 }}>{s.teammate}</div>
+                                <div style={{ fontSize: '0.7rem', color: 'var(--color-muted)' }}>
+                                  {s.games} games together
+                                </div>
+                              </div>
+                            </div>
+                            <div style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                              <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--color-success)' }}>
+                                {(s.winrate * 100).toFixed(1)}% WR
+                              </div>
+                              <div style={{ fontSize: '0.72rem', color: 'var(--color-accent)' }}>
+                                {s.wr_lift >= 0 ? '+' : ''}
+                                {(s.wr_lift * 100).toFixed(1)}% Lift
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {detail.patch_trend && detail.patch_trend.length > 0 && (
+                    <div className="drawer-card">
+                      <div className="drawer-card-title" style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--color-accent)' }}>
+                        <TrendingUp size={16} />
+                        <span>SEASON {season} PATCH-BY-PATCH TELEMETRY TRENDLINE</span>
+                      </div>
+                      <MetaPatchTrendChart trend={detail.patch_trend} />
+                    </div>
+                  )}
+                </div>
+              )}
             </>
           ) : null}
         </div>
@@ -435,12 +547,19 @@ const RoleCard = React.memo<RoleCardProps>(({
   onSelectChamp,
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
+  const [roleSearch, setRoleSearch] = useState('');
   const title = fallbackTitle || column?.label;
   const allChamps: RoleMetaItem[] = column?.champions ?? [];
-  const champions: RoleMetaItem[] = isExpanded ? allChamps : allChamps.slice(0, 5);
+  const query = roleSearch.trim().toLowerCase();
+  const isFiltering = query.length > 0;
+  const champions: RoleMetaItem[] = isFiltering
+    ? allChamps.filter((c) => c.champion.toLowerCase().includes(query))
+    : isExpanded
+    ? allChamps
+    : allChamps.slice(0, 5);
 
   return (
-    <div className={`role-card ${isExpanded ? 'expanded' : ''}`}>
+    <div className={`role-card ${isExpanded || isFiltering ? 'expanded' : ''}`}>
       <div
         className="role-header"
         role="button"
@@ -453,31 +572,65 @@ const RoleCard = React.memo<RoleCardProps>(({
             setIsExpanded(!isExpanded);
           }
         }}
-        style={{ cursor: 'pointer' }}
+        style={{ cursor: 'pointer', gap: '8px' }}
         title={isExpanded ? 'Click to collapse to Top 5' : `Click to show all ${allChamps.length} champions`}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
           <RoleIcon role={roleKey} size={16} ariaHidden={true} />
           <span className="role-title">{title}</span>
         </div>
-        {allChamps.length > 5 && (
-          <div className="role-header-toggle" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <span className="role-count-badge">
-              {isExpanded ? `ALL ${allChamps.length}` : `TOP 5 / ${allChamps.length}`}
-            </span>
-            {isExpanded ? (
-              <ChevronUp size={12} className="role-toggle-chevron" />
-            ) : (
-              <ChevronDown size={12} className="role-toggle-chevron" />
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+          <div
+            className="role-search-wrap"
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => e.stopPropagation()}
+          >
+            <Search size={12} style={{ color: 'var(--color-muted)', flexShrink: 0 }} />
+            <input
+              type="text"
+              className="role-search-input"
+              placeholder="Search..."
+              aria-label={`Search ${title} champions`}
+              value={roleSearch}
+              onChange={(e) => setRoleSearch(e.target.value)}
+            />
+            {isFiltering && (
+              <button
+                type="button"
+                className="role-search-clear"
+                aria-label={`Clear ${title} search`}
+                onClick={() => setRoleSearch('')}
+              >
+                ×
+              </button>
             )}
           </div>
-        )}
+
+          {allChamps.length > 5 && (
+            <div className="role-header-toggle" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <span className="role-count-badge">
+                {isFiltering
+                  ? `${champions.length} ${champions.length === 1 ? 'MATCH' : 'MATCHES'}`
+                  : isExpanded
+                  ? `ALL ${allChamps.length}`
+                  : `TOP 5 / ${allChamps.length}`}
+              </span>
+              {!isFiltering &&
+                (isExpanded ? (
+                  <ChevronUp size={12} className="role-toggle-chevron" />
+                ) : (
+                  <ChevronDown size={12} className="role-toggle-chevron" />
+                ))}
+            </div>
+          )}
+        </div>
       </div>
 
-      <div className={`role-list ${isExpanded ? 'expanded' : ''}`}>
+      <div className={`role-list ${isExpanded || isFiltering ? 'expanded' : ''}`}>
         {champions.length === 0 ? (
           <div style={{ padding: '16px', textAlign: 'center', color: 'var(--color-muted)', fontSize: '0.8rem' }}>
-            No priority data
+            {isFiltering ? 'No matching champion in this role' : 'No priority data'}
           </div>
         ) : (
           champions.map((c) => {
@@ -546,7 +699,7 @@ const RoleCard = React.memo<RoleCardProps>(({
         )}
       </div>
 
-      {allChamps.length > 5 && (
+      {!isFiltering && allChamps.length > 5 && (
         <button
           type="button"
           className="role-expand-btn"
@@ -563,3 +716,93 @@ const RoleCard = React.memo<RoleCardProps>(({
     </div>
   );
 });
+
+interface MetaPatchTrendChartProps {
+  trend: Array<{ patch: string; winrate: number; presence: number; games_played: number }>;
+}
+
+const MetaPatchTrendChart: React.FC<MetaPatchTrendChartProps> = ({ trend }) => {
+  if (trend.length === 0) return null;
+
+  const width = 800;
+  const height = 160;
+  const padX = 40;
+  const padY = 24;
+
+  const chartW = width - padX * 2;
+  const chartH = height - padY * 2;
+
+  const stepX = trend.length > 1 ? chartW / (trend.length - 1) : chartW / 2;
+
+  const wrPoints = trend.map((t, idx) => {
+    const x = padX + idx * stepX;
+    const clampedWr = Math.max(0.2, Math.min(0.8, t.winrate));
+    const y = padY + chartH - ((clampedWr - 0.2) / 0.6) * chartH;
+    return { x, y, patch: t.patch, val: t.winrate, games: t.games_played };
+  });
+
+  const pathD = wrPoints.reduce(
+    (acc, pt, idx) => (idx === 0 ? `M ${pt.x} ${pt.y}` : `${acc} L ${pt.x} ${pt.y}`),
+    ''
+  );
+
+  const baseline50Y = padY + chartH - ((0.5 - 0.2) / 0.6) * chartH;
+
+  return (
+    <div style={{ width: '100%', overflowX: 'auto' }}>
+      <svg viewBox={`0 0 ${width} ${height}`} style={{ width: '100%', maxHeight: '200px' }}>
+        <line
+          x1={padX}
+          y1={baseline50Y}
+          x2={width - padX}
+          y2={baseline50Y}
+          stroke="rgba(255,255,255,0.15)"
+          strokeDasharray="4 4"
+        />
+        <text
+          x={padX - 8}
+          y={baseline50Y + 3}
+          fill="var(--color-muted)"
+          fontSize="10"
+          textAnchor="end"
+        >
+          50%
+        </text>
+
+        <path d={pathD} fill="none" stroke="var(--color-accent)" strokeWidth="2.5" />
+
+        {wrPoints.map((pt, idx) => (
+          <g key={idx}>
+            <circle
+              cx={pt.x}
+              cy={pt.y}
+              r="4"
+              fill="var(--color-accent)"
+              stroke="var(--color-paper)"
+              strokeWidth="2"
+            />
+            <text
+              x={pt.x}
+              y={height - 4}
+              fill="var(--color-muted)"
+              fontSize="10"
+              textAnchor="middle"
+            >
+              {pt.patch}
+            </text>
+            <text
+              x={pt.x}
+              y={pt.y - 8}
+              fill="var(--color-ink-2)"
+              fontSize="10"
+              fontWeight="700"
+              textAnchor="middle"
+            >
+              {(pt.val * 100).toFixed(0)}%
+            </text>
+          </g>
+        ))}
+      </svg>
+    </div>
+  );
+};

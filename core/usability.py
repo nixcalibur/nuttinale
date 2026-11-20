@@ -24,7 +24,7 @@ _CHUNK = 50
 _SKIP_DETAIL = {"stats", "general", "abilities"}
 _MIN_LEN = 12
 _GARBLED_NOTE = re.compile(
-    r"\bto from\b|increased to from|reduced to from|changed to from",
+    r"\bto from\b|increased to from|reduced to from|changed to from|\bto \.(?:\s|$)|\bfrom \.(?:\s|$)",
     re.I,
 )
 NOUL_Q = (

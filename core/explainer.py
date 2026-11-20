@@ -4,7 +4,7 @@ import pandas as pd
 from core.patches import canonical_patch, patch_sort_key
 from core.stats import collapse_stats
 from core.draft_engine import first_pick_rates
-from core.usability import filter_usable
+from core.usability import heuristic_usable
 
 _MAX_NOTE_BULLETS = 3
 _FIRST_PICK_MIN = 0.05  # omit below 5% of first picks
@@ -209,31 +209,75 @@ class ChampionExplainer:
         return f"{rate:.0%} of first-picks {suffix}"
 
     @classmethod
-    def _patch_note_bullets(cls, champ: str, patch: str, changes_df: pd.DataFrame | None) -> list[str]:
+    def select_patch_notes(
+        cls,
+        champ: str,
+        patch: str | None,
+        changes_df: pd.DataFrame | None,
+        limit: int = 4,
+    ) -> list[dict[str, str]]:
         if changes_df is None or getattr(changes_df, "empty", True):
             return []
         c = changes_df.copy()
         if "line_clean" in c.columns and "detail" not in c.columns:
             c = c.rename(columns={"line_clean": "detail"})
-        if "patch" not in c.columns or "detail" not in c.columns:
+        if "patch" not in c.columns or "detail" not in c.columns or "champion" not in c.columns:
             return []
-        c["patch"] = c["patch"].map(canonical_patch)
         c = c[c["champion"] == champ]
-        is_all_patches = patch and str(patch).lower() in ("all", "all patches")
+        if c.empty:
+            return []
+        try:
+            c["patch"] = c["patch"].map(canonical_patch)
+        except (ValueError, TypeError):
+            def _safe_canon(p):
+                try:
+                    return canonical_patch(p)
+                except (ValueError, TypeError):
+                    return None
+            c["patch"] = c["patch"].map(_safe_canon)
+            c = c[c["patch"].notna()]
+            if c.empty:
+                return []
+        is_all_patches = not patch or str(patch).lower() in ("all", "all patches")
         if not is_all_patches:
-            c = c[c["patch"].map(patch_sort_key) <= patch_sort_key(patch)]
+            try:
+                target_key = patch_sort_key(canonical_patch(patch))
+            except (ValueError, TypeError):
+                return []
+            c = c[c["patch"].map(patch_sort_key) <= target_key]
         if c.empty:
             return []
         latest = max(c["patch"].unique(), key=patch_sort_key)
         rows = c[c["patch"] == latest]
-        mask = pd.Series(filter_usable(rows["detail"].tolist()), index=rows.index)
+        mask = pd.Series([heuristic_usable(d) for d in rows["detail"]], index=rows.index)
         rows = rows[mask]
-        prefer = rows[rows["category"].isin(["buff", "nerf", "bugfix"])]
-        use = prefer if not prefer.empty else rows
+        if rows.empty:
+            return []
+        if "category" in rows.columns:
+            prefer = rows[rows["category"].isin(["buff", "nerf", "bugfix"])]
+            use = prefer if not prefer.empty else rows
+        else:
+            use = rows
         use = use.drop_duplicates(subset=["detail"])
         out = []
-        for r in use.head(_MAX_NOTE_BULLETS).itertuples():
-            out.append(f"{r.category.capitalize()} on {r.patch}: {r.detail}")
+        for r in use.head(limit).itertuples():
+            cat = "" if pd.isna(getattr(r, "category", None)) else str(getattr(r, "category", ""))
+            patch_val = "" if pd.isna(getattr(r, "patch", None)) else str(getattr(r, "patch", ""))
+            detail_val = "" if pd.isna(getattr(r, "detail", None)) else str(getattr(r, "detail", ""))
+            out.append({
+                "patch": patch_val,
+                "category": cat,
+                "detail": detail_val,
+            })
+        return out
+
+    @classmethod
+    def _patch_note_bullets(cls, champ: str, patch: str, changes_df: pd.DataFrame | None) -> list[str]:
+        notes = cls.select_patch_notes(champ, patch, changes_df, limit=_MAX_NOTE_BULLETS)
+        out = []
+        for n in notes:
+            cat = n["category"].capitalize() if n["category"] else "Change"
+            out.append(f"{cat} on {n['patch']}: {n['detail']}")
         return out
 
 
@@ -241,3 +285,4 @@ class ChampionExplainer:
 explain_priority = ChampionExplainer.explain_priority
 draft_recommendation_reasons = ChampionExplainer.draft_recommendation_reasons
 explain_meta_champion = ChampionExplainer.explain_meta_champion
+select_patch_notes = ChampionExplainer.select_patch_notes

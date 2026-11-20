@@ -1,6 +1,6 @@
 # Intent: Why / Pro Play Brief
 
-Confirmed 2026-09-07 via interview.
+Confirmed 2026-09-07 via interview (updated: API backend + React SPA frontend).
 
 ## Outcome
 
@@ -16,14 +16,14 @@ Stats alone aren’t enough — short, honest Why bullets are the point.
 
 ## Success
 
-You can explain a priority pick to a friend in one breath using only the bullets (presence, pick/ban, patch notes, maybe first-pick).
+You can explain a priority pick to a friend in one breath using only the bullets (presence, pick/ban, patch notes, first-pick, lane counters, teammate synergy).
 
-## Constraint
+## App Architecture & Scope
 
-Keep it simple — personal Streamlit tool, learn-by-building, not a public platform.
+API + frontend is the app (FastAPI backend service and React SPA frontend). Lane counters and teammate synergy are in scope via `core/matchup_engine.py` and `core/ml_engine.py`.
 
 ## Out of scope (for now)
 
-- Public launch
-- Matchup / synergy / player-comfort engines
+- Public deploy / launch
+- Player comfort / team tendency engines
 - Big redesigns beyond making Why trustworthy

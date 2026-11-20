@@ -1,4 +1,5 @@
 """Repository pattern for loading tournament pro stats, drafts, patch notes, and champion roles."""
+import logging
 import os
 from pathlib import Path
 import pandas as pd
@@ -22,6 +23,8 @@ class StatsRepository:
         self._engine_checked = False
         self._pro_stats_cache: pd.DataFrame | None = None
         self._drafts_cache: dict[str, pd.DataFrame] = {}
+        self._games_cache: dict[str, pd.DataFrame] = {}
+        self._brackets_cache: dict[str, str] | None = None
         self._patch_changes_cache: dict[str, pd.DataFrame] = {}
         self._roles_cache: dict[str, dict[str, tuple[str, ...]]] = {}
 
@@ -41,6 +44,60 @@ class StatsRepository:
         except Exception:
             self._engine = None
             return None
+
+    def refresh_derived_csvs_if_stale(self, root_dir: Path | None = None) -> bool:
+        """Rebuilds pro_champion_stats.csv, pro_drafts.csv, and pro_games.csv when raw Oracle's Elixir CSVs are newer.
+
+        Returns True if a rebuild ran, False otherwise.
+        """
+        base = root_dir or ROOT_DIR
+        raw_files = sorted(base.glob("*_LoL_esports_match_data_from_OraclesElixir.csv"))
+        if not raw_files:
+            return False
+
+        stats_out = base / "pro_champion_stats.csv"
+        drafts_out = base / "pro_drafts.csv"
+        games_out = base / "pro_games.csv"
+        latest_raw_mtime = max(p.stat().st_mtime for p in raw_files)
+
+        if stats_out.exists() and drafts_out.exists() and games_out.exists():
+            oldest_out_mtime = min(
+                stats_out.stat().st_mtime,
+                drafts_out.stat().st_mtime,
+                games_out.stat().st_mtime,
+            )
+            if oldest_out_mtime >= latest_raw_mtime:
+                return False
+
+        try:
+            from ingestion.oracle_elixir import OracleElixirProcessor
+
+            logging.info("Raw Oracle's Elixir CSVs are newer than derived CSVs; rebuilding...")
+            player_rows, bans, drafts = OracleElixirProcessor.load_multiple_csvs(
+                [str(p) for p in raw_files]
+            )
+            summary = OracleElixirProcessor.champion_pro_summary(player_rows, bans)
+            games = OracleElixirProcessor.build_games_table(player_rows)
+            summary.to_csv(stats_out, index=False)
+            drafts.to_csv(drafts_out, index=False)
+            games.to_csv(games_out, index=False)
+            self._pro_stats_cache = None
+            self._drafts_cache.clear()
+            self._games_cache.clear()
+            self._roles_cache.clear()
+            logging.info(
+                "Rebuilt %s (%d rows), %s (%d rows), and %s (%d rows)",
+                stats_out.name,
+                len(summary),
+                drafts_out.name,
+                len(drafts),
+                games_out.name,
+                len(games),
+            )
+            return True
+        except Exception:
+            logging.exception("Failed to auto-refresh derived CSVs from Oracle's Elixir sources")
+            return False
 
     def load_pro_stats(self) -> pd.DataFrame:
         """Loads pro champion stats from Postgres table or pro_champion_stats.csv fallback."""
@@ -117,6 +174,39 @@ class StatsRepository:
         df["patch"] = df["patch"].map(canonical_patch)
         self._drafts_cache[filename] = df
         return df
+
+    def load_games(self, filename: str = "pro_games.csv") -> pd.DataFrame:
+        """Loads slim per-player pro game rows from pro_games.csv."""
+        if filename in self._games_cache:
+            return self._games_cache[filename]
+
+        csv_path = ROOT_DIR / filename
+        if not csv_path.exists():
+            return pd.DataFrame()
+
+        df = pd.read_csv(csv_path, dtype={"patch": str})
+        if "patch" in df.columns and not df.empty:
+            df["patch"] = df["patch"].map(canonical_patch)
+        self._games_cache[filename] = df
+        return df
+
+    def load_match_brackets(self, filename: str = "match_brackets.csv") -> dict[str, str]:
+        """Loads cached Leaguepedia bracket stage labels keyed by gameid."""
+        if self._brackets_cache is not None:
+            return self._brackets_cache
+
+        csv_path = ROOT_DIR / filename
+        if not csv_path.exists():
+            return {}
+
+        df = pd.read_csv(csv_path, dtype=str).fillna("")
+        mapping = {
+            str(r["gameid"]): str(r["stage_label"])
+            for _, r in df.iterrows()
+            if str(r.get("gameid", "")).strip() and str(r.get("stage_label", "")).strip()
+        }
+        self._brackets_cache = mapping
+        return mapping
 
     def load_patch_changes(self, filename: str = "patch_changes.csv") -> pd.DataFrame:
         """Loads patch balance changes from DB or patch_changes.csv fallback."""

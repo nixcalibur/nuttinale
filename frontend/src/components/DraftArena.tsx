@@ -5,15 +5,17 @@ import {
   ArrowRightLeft,
   Trophy,
   Undo2,
+  ChevronDown,
 } from 'lucide-react';
 import type {
   ChampionRosterItem,
   DraftEvaluateResponse,
   DraftSlotSelection,
   DraftPresetItem,
+  DraftPresetSummary,
   DraftRecommendationItem,
 } from '../types';
-import { evaluateDraft, fetchDraftPresets } from '../api/client';
+import { evaluateDraft, fetchDraftPresets, fetchDraftPresetDetail } from '../api/client';
 import { MatchupBoard } from './MatchupBoard';
 import { RoleIcon, toShortRoleKey } from './RoleIcon';
 
@@ -34,6 +36,10 @@ interface DraftSnapshot {
   redCustomRoles: boolean;
   activePreset: DraftPresetItem | null;
   selectedPresetId: string;
+  fearlessLocked: string[];
+  fearlessLockGames: Record<string, number>;
+  fearlessLockSides: Record<string, 'Blue' | 'Red'>;
+  seriesGame: number;
 }
 
 const DRAFT_SEQUENCE: Array<{
@@ -159,13 +165,16 @@ interface DraftTeamColumnProps {
   selectedSwapSlot: { side: 'Blue' | 'Red'; index: number } | null;
   draggedSlot: { side: 'Blue' | 'Red'; index: number } | null;
   dragOverSlot: { side: 'Blue' | 'Red'; index: number } | null;
+  dragChamp: string | null;
   setDraggedSlot: (slot: { side: 'Blue' | 'Red'; index: number } | null) => void;
   setDragOverSlot: (slot: { side: 'Blue' | 'Red'; index: number } | null) => void;
+  setDragChamp: (champ: string | null) => void;
   onSelectSlotTarget: (target: { side: 'Blue' | 'Red'; action: 'ban' | 'pick'; n: number }) => void;
   onClearSlot: (side: 'Blue' | 'Red', action: 'ban' | 'pick', n: number) => void;
   onSlotClickSwap: (side: 'Blue' | 'Red', index: number) => void;
   onAutoSortRoles: (side: 'Blue' | 'Red') => void;
   onSwapRoles: (side: 'Blue' | 'Red', i: number, j: number) => void;
+  onPlaceChampion: (name: string, side: 'Blue' | 'Red', action: 'ban' | 'pick', n: number) => void;
 }
 
 const DraftTeamColumn: React.FC<DraftTeamColumnProps> = ({
@@ -179,14 +188,18 @@ const DraftTeamColumn: React.FC<DraftTeamColumnProps> = ({
   selectedSwapSlot,
   draggedSlot,
   dragOverSlot,
+  dragChamp,
   setDraggedSlot,
   setDragOverSlot,
+  setDragChamp,
   onSelectSlotTarget,
   onClearSlot,
   onSlotClickSwap,
   onAutoSortRoles,
   onSwapRoles,
+  onPlaceChampion,
 }) => {
+  const [hoverKey, setHoverKey] = useState<string | null>(null);
   const isBlue = side === 'Blue';
   const sideLower = isBlue ? 'blue' : 'red';
   const prefix = isBlue ? 'b' : 'r';
@@ -195,6 +208,75 @@ const DraftTeamColumn: React.FC<DraftTeamColumnProps> = ({
   const pickOrderLabel = isBlue
     ? (firstSide === 'Blue' ? 'FIRST PICK' : 'SECOND PICK')
     : (firstSide === 'Red' ? 'FIRST PICK' : 'COUNTER PICK');
+
+  const renderBanSlot = (i: number) => {
+    const champ = slots[`ban${i}`];
+    const isSelected =
+      activeStep?.side === side &&
+      activeStep?.action === 'ban' &&
+      activeStep?.n === i;
+    const isDropHover = Boolean(dragChamp && hoverKey === `ban${i}`);
+    const cObj = champ ? champMap.get(champ) : null;
+
+    return (
+      <div
+        key={`${prefix}-ban-${i}`}
+        onClick={() => onSelectSlotTarget({ side, action: 'ban', n: i })}
+        draggable={Boolean(champ)}
+        onDragStart={(e) => {
+          if (!champ) return;
+          e.dataTransfer.setData('application/x-lol-champ', champ);
+          e.dataTransfer.effectAllowed = 'move';
+          setDragChamp(champ);
+        }}
+        onDragEnd={() => {
+          setDragChamp(null);
+          setHoverKey(null);
+        }}
+        onDragOver={(e) => {
+          if (dragChamp || e.dataTransfer.types.includes('application/x-lol-champ')) {
+            e.preventDefault();
+            setHoverKey(`ban${i}`);
+          }
+        }}
+        onDragLeave={() => {
+          setHoverKey((cur) => (cur === `ban${i}` ? null : cur));
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          setHoverKey(null);
+          const dropped = e.dataTransfer.getData('application/x-lol-champ') || dragChamp;
+          if (dropped) {
+            onPlaceChampion(dropped, side, 'ban', i);
+          }
+          setDragChamp(null);
+        }}
+        className={`lol-ban-slot ${sideLower} ${isSelected ? 'active' : ''} ${champ ? 'filled' : ''} ${isDropHover ? 'drop-hover' : ''}`}
+        title={`${side} Ban ${i}: ${champ || 'Empty'}`}
+      >
+        {cObj ? (
+          <>
+            <img src={cObj.icon_url} alt={champ!} className="lol-ban-img" draggable={false} referrerPolicy="no-referrer" />
+            <div className="lol-ban-strike" />
+          </>
+        ) : (
+          <span className="lol-ban-badge-txt">{badgePrefix}{i}</span>
+        )}
+        {champ && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onClearSlot(side, 'ban', i);
+            }}
+            className="lol-slot-clear-btn"
+          >
+            ×
+          </button>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className={`team-column ${sideLower}`}>
@@ -212,85 +294,11 @@ const DraftTeamColumn: React.FC<DraftTeamColumnProps> = ({
         </span>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 8px 1fr 1fr', gap: '6px', alignItems: 'center' }}>
-        {[1, 2, 3].map((i) => {
-          const champ = slots[`ban${i}`];
-          const isSelected =
-            activeStep?.side === side &&
-            activeStep?.action === 'ban' &&
-            activeStep?.n === i;
-          const cObj = champ ? champMap.get(champ) : null;
-
-          return (
-            <div
-              key={`${prefix}-ban-${i}`}
-              onClick={() => onSelectSlotTarget({ side, action: 'ban', n: i })}
-              className={`lol-ban-slot ${sideLower} ${isSelected ? 'active' : ''} ${champ ? 'filled' : ''}`}
-              title={`${side} Ban ${i}: ${champ || 'Empty'}`}
-            >
-              {cObj ? (
-                <>
-                  <img src={cObj.icon_url} alt={champ!} className="lol-ban-img" referrerPolicy="no-referrer" />
-                  <div className="lol-ban-strike" />
-                </>
-              ) : (
-                <span className="lol-ban-badge-txt">{badgePrefix}{i}</span>
-              )}
-              {champ && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onClearSlot(side, 'ban', i);
-                  }}
-                  className="lol-slot-clear-btn"
-                >
-                  ×
-                </button>
-              )}
-            </div>
-          );
-        })}
+        {[1, 2, 3].map(renderBanSlot)}
 
         <div style={{ width: '2px', height: '24px', background: 'var(--color-rule)', margin: 'auto' }} />
 
-        {[4, 5].map((i) => {
-          const champ = slots[`ban${i}`];
-          const isSelected =
-            activeStep?.side === side &&
-            activeStep?.action === 'ban' &&
-            activeStep?.n === i;
-          const cObj = champ ? champMap.get(champ) : null;
-
-          return (
-            <div
-              key={`${prefix}-ban-${i}`}
-              onClick={() => onSelectSlotTarget({ side, action: 'ban', n: i })}
-              className={`lol-ban-slot ${sideLower} ${isSelected ? 'active' : ''} ${champ ? 'filled' : ''}`}
-              title={`${side} Ban ${i}: ${champ || 'Empty'}`}
-            >
-              {cObj ? (
-                <>
-                  <img src={cObj.icon_url} alt={champ!} className="lol-ban-img" referrerPolicy="no-referrer" />
-                  <div className="lol-ban-strike" />
-                </>
-              ) : (
-                <span className="lol-ban-badge-txt">{badgePrefix}{i}</span>
-              )}
-              {champ && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onClearSlot(side, 'ban', i);
-                  }}
-                  className="lol-slot-clear-btn"
-                >
-                  ×
-                </button>
-              )}
-            </div>
-          );
-        })}
+        {[4, 5].map(renderBanSlot)}
       </div>
 
       {/* Picks / Completed Role Lineup */}
@@ -331,7 +339,7 @@ const DraftTeamColumn: React.FC<DraftTeamColumnProps> = ({
           return (
             <div
               key={`${prefix}-pick-${i}`}
-              className={`slot-row ${isSelectedTurn ? 'active' : ''} ${champ ? 'draggable' : ''} ${isSwapSelected || isDragOver ? 'drag-over' : ''}`}
+              className={`slot-row ${isSelectedTurn ? 'active' : ''} ${champ ? 'draggable' : ''} ${isSwapSelected || isDragOver ? 'drag-over' : ''} ${dragChamp && hoverKey === `pick${i}` ? 'drop-hover' : ''}`}
               draggable={Boolean(champ)}
               onDragStart={(e) => {
                 e.dataTransfer.setData('text/plain', `${side}:${i - 1}`);
@@ -339,15 +347,31 @@ const DraftTeamColumn: React.FC<DraftTeamColumnProps> = ({
               }}
               onDragOver={(e) => {
                 e.preventDefault();
-                setDragOverSlot({ side, index: i - 1 });
+                if (dragChamp || e.dataTransfer.types.includes('application/x-lol-champ')) {
+                  setHoverKey(`pick${i}`);
+                } else {
+                  setDragOverSlot({ side, index: i - 1 });
+                }
+              }}
+              onDragLeave={() => {
+                setHoverKey((cur) => (cur === `pick${i}` ? null : cur));
               }}
               onDrop={(e) => {
                 e.preventDefault();
-                if (draggedSlot && draggedSlot.side === side) {
-                  onSwapRoles(side, draggedSlot.index, i - 1);
+                setHoverKey(null);
+                if (draggedSlot) {
+                  if (draggedSlot.side === side) {
+                    onSwapRoles(side, draggedSlot.index, i - 1);
+                  }
+                  setDraggedSlot(null);
+                  setDragOverSlot(null);
+                  return;
                 }
-                setDraggedSlot(null);
-                setDragOverSlot(null);
+                const dropped = e.dataTransfer.getData('application/x-lol-champ') || dragChamp;
+                if (dropped) {
+                  onPlaceChampion(dropped, side, 'pick', i);
+                }
+                setDragChamp(null);
               }}
               onClick={() => {
                 if (has5Picks) {
@@ -369,7 +393,7 @@ const DraftTeamColumn: React.FC<DraftTeamColumnProps> = ({
                 )}
               </span>
               {cObj ? (
-                <img src={cObj.icon_url} alt={champ!} className="slot-avatar" referrerPolicy="no-referrer" />
+                <img src={cObj.icon_url} alt={champ!} className="slot-avatar" draggable={false} referrerPolicy="no-referrer" />
               ) : (
                 <div className="slot-avatar" style={{ background: 'var(--color-paper-2)', border: '1px dashed var(--color-rule)' }} />
               )}
@@ -442,12 +466,45 @@ export const DraftArena: React.FC<DraftArenaProps> = ({
   const [redCustomRoles, setRedCustomRoles] = useState<boolean>(false);
   const [draftHistory, setDraftHistory] = useState<DraftSnapshot[]>([]);
 
+  // Fearless series mode state
+  const [fearlessOn, setFearlessOn] = useState<boolean>(false);
+  const [fearlessLocked, setFearlessLocked] = useState<string[]>([]);
+  const [fearlessLockGames, setFearlessLockGames] = useState<Record<string, number>>({});
+  const [fearlessLockSides, setFearlessLockSides] = useState<Record<string, 'Blue' | 'Red'>>({});
+  const [seriesGame, setSeriesGame] = useState<number>(1);
+  const [manualLockInput, setManualLockInput] = useState<string>('');
+
+  const fearlessSet = useMemo(
+    () => new Set(fearlessOn ? fearlessLocked : []),
+    [fearlessOn, fearlessLocked]
+  );
+
+  const fearlessGroups = useMemo(() => {
+    const grouped = new Map<number, string[]>();
+    for (const champ of fearlessLocked) {
+      const g = fearlessLockGames[champ] ?? 1;
+      const arr = grouped.get(g);
+      if (arr) {
+        arr.push(champ);
+      } else {
+        grouped.set(g, [champ]);
+      }
+    }
+    return Array.from(grouped.entries()).sort((a, b) => a[0] - b[0]);
+  }, [fearlessLocked, fearlessLockGames]);
+
   // Pro presets state
-  const [presets, setPresets] = useState<DraftPresetItem[]>([]);
+  const [presets, setPresets] = useState<DraftPresetSummary[]>([]);
+  const [totalPresetsCount, setTotalPresetsCount] = useState<number>(0);
+  const [isLoadingMorePresets, setIsLoadingMorePresets] = useState<boolean>(false);
+  const [isPresetMenuOpen, setIsPresetMenuOpen] = useState<boolean>(false);
   const [selectedPresetId, setSelectedPresetId] = useState<string>('');
   const [activePreset, setActivePreset] = useState<DraftPresetItem | null>(null);
   const [selectedTournamentCat, setSelectedTournamentCat] = useState<string>('ALL');
   const [presetSearchQuery, setPresetSearchQuery] = useState<string>('');
+  const [debouncedPresetQuery, setDebouncedPresetQuery] = useState<string>('');
+  const presetDropdownRef = useRef<HTMLDivElement | null>(null);
+  const presetListReqIdRef = useRef(0);
 
   // Staged champion for the Stage & Lock-in bar
   const [stagedChamp, setStagedChamp] = useState<string | null>(null);
@@ -456,6 +513,8 @@ export const DraftArena: React.FC<DraftArenaProps> = ({
   const [selectedSwapSlot, setSelectedSwapSlot] = useState<{ side: 'Blue' | 'Red'; index: number } | null>(null);
   const [draggedSlot, setDraggedSlot] = useState<{ side: 'Blue' | 'Red'; index: number } | null>(null);
   const [dragOverSlot, setDragOverSlot] = useState<{ side: 'Blue' | 'Red'; index: number } | null>(null);
+  const [dragChamp, setDragChamp] = useState<string | null>(null);
+  const [fearlessDropHover, setFearlessDropHover] = useState<boolean>(false);
 
   // Target manual slot selection if user wants to overwrite
   const [activeSlotTarget, setActiveSlotTarget] = useState<{
@@ -473,6 +532,7 @@ export const DraftArena: React.FC<DraftArenaProps> = ({
   const lockedSetRef = useRef<Set<string>>(new Set());
   const lastLockedTurnRef = useRef<string>('');
   const evalReqIdRef = useRef(0);
+  const presetReqIdRef = useRef(0);
 
   const champMap = useMemo(() => {
     const m = new Map<string, ChampionRosterItem>();
@@ -481,37 +541,111 @@ export const DraftArena: React.FC<DraftArenaProps> = ({
   }, [champions]);
 
 
-  // Keep lockedSetRef in sync with slots
+  // Keep lockedSetRef in sync with slots and fearless locks
   useEffect(() => {
-    const s = new Set<string>();
+    const s = new Set<string>(fearlessSet);
     Object.values(blueSlots).forEach((c) => c && s.add(c));
     Object.values(redSlots).forEach((c) => c && s.add(c));
     lockedSetRef.current = s;
-  }, [blueSlots, redSlots]);
+  }, [blueSlots, redSlots, fearlessSet]);
 
-  // Load Presets
+  // Debounce preset search input by 200ms
   useEffect(() => {
-    let isSubscribed = true;
-    fetchDraftPresets(season)
+    const timer = window.setTimeout(() => {
+      setDebouncedPresetQuery(presetSearchQuery);
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [presetSearchQuery]);
+
+  // Load initial batch (100) of preset summaries from backend
+  useEffect(() => {
+    const reqId = ++presetListReqIdRef.current;
+    setIsLoadingMorePresets(false);
+    fetchDraftPresets(season, selectedTournamentCat, debouncedPresetQuery, 0, 100)
       .then((res) => {
-        if (isSubscribed) {
+        if (reqId === presetListReqIdRef.current) {
           setPresets(res.presets || []);
+          setTotalPresetsCount(res.total_count ?? (res.presets ? res.presets.length : 0));
         }
       })
       .catch((err) => {
         console.error('Failed to load draft presets:', err);
       });
-    return () => {
-      isSubscribed = false;
-    };
-  }, [season]);
+  }, [season, selectedTournamentCat, debouncedPresetQuery]);
 
-  const takenChamps = useMemo(() => {
+  // Close preset dropdown on outside click or Escape
+  useEffect(() => {
+    if (!isPresetMenuOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (presetDropdownRef.current && !presetDropdownRef.current.contains(e.target as Node)) {
+        setIsPresetMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsPresetMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isPresetMenuOpen]);
+
+  const loadMorePresets = useCallback(() => {
+    if (isLoadingMorePresets || presets.length >= totalPresetsCount) return;
+    const reqId = presetListReqIdRef.current;
+    const nextOffset = presets.length;
+    setIsLoadingMorePresets(true);
+    fetchDraftPresets(season, selectedTournamentCat, debouncedPresetQuery, nextOffset, 100)
+      .then((res) => {
+        if (reqId !== presetListReqIdRef.current) return;
+        const incoming = res.presets || [];
+        setPresets((prev) => {
+          const seen = new Set(prev.map((p) => p.game_id));
+          const merged = [...prev];
+          incoming.forEach((p) => {
+            if (!seen.has(p.game_id)) {
+              seen.add(p.game_id);
+              merged.push(p);
+            }
+          });
+          return merged;
+        });
+        if (typeof res.total_count === 'number') {
+          setTotalPresetsCount(res.total_count);
+        }
+      })
+      .catch((err) => {
+        console.error('Failed to load more draft presets:', err);
+      })
+      .finally(() => {
+        if (reqId === presetListReqIdRef.current) {
+          setIsLoadingMorePresets(false);
+        }
+      });
+  }, [isLoadingMorePresets, presets.length, totalPresetsCount, season, selectedTournamentCat, debouncedPresetQuery]);
+
+  const handlePresetMenuScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 80) {
+      loadMorePresets();
+    }
+  };
+
+  const boardChamps = useMemo(() => {
     const s = new Set<string>();
     Object.values(blueSlots).forEach((c) => c && s.add(c));
     Object.values(redSlots).forEach((c) => c && s.add(c));
     return s;
   }, [blueSlots, redSlots]);
+
+  const takenChamps = useMemo(() => {
+    const s = new Set<string>(fearlessSet);
+    Object.values(blueSlots).forEach((c) => c && s.add(c));
+    Object.values(redSlots).forEach((c) => c && s.add(c));
+    return s;
+  }, [blueSlots, redSlots, fearlessSet]);
 
   const activeStep = useMemo(() => {
     if (activeSlotTarget) {
@@ -555,6 +689,10 @@ export const DraftArena: React.FC<DraftArenaProps> = ({
         redCustomRoles,
         activePreset,
         selectedPresetId,
+        fearlessLocked: [...fearlessLocked],
+        fearlessLockGames: { ...fearlessLockGames },
+        fearlessLockSides: { ...fearlessLockSides },
+        seriesGame,
       },
     ]);
   }, [
@@ -567,6 +705,10 @@ export const DraftArena: React.FC<DraftArenaProps> = ({
     redCustomRoles,
     activePreset,
     selectedPresetId,
+    fearlessLocked,
+    fearlessLockGames,
+    fearlessLockSides,
+    seriesGame,
   ]);
 
   const handleUndo = useCallback(() => {
@@ -582,6 +724,10 @@ export const DraftArena: React.FC<DraftArenaProps> = ({
     setRedCustomRoles(last.redCustomRoles);
     setActivePreset(last.activePreset);
     setSelectedPresetId(last.selectedPresetId);
+    setFearlessLocked([...last.fearlessLocked]);
+    setFearlessLockGames({ ...last.fearlessLockGames });
+    setFearlessLockSides({ ...last.fearlessLockSides });
+    setSeriesGame(last.seriesGame);
     setStagedChamp(null);
     setActiveSlotTarget(null);
     lastLockedTurnRef.current = '';
@@ -629,6 +775,7 @@ export const DraftArena: React.FC<DraftArenaProps> = ({
         red: redSlots,
         blue_role_order: blueCustomRoles ? blueRoleOrder : null,
         red_role_order: redCustomRoles ? redRoleOrder : null,
+        fearless_locked: [...fearlessSet],
       });
       if (reqId === evalReqIdRef.current) {
         setEvalResult(res);
@@ -642,7 +789,7 @@ export const DraftArena: React.FC<DraftArenaProps> = ({
         setIsEvaluating(false);
       }
     }
-  }, [season, league, patch, firstSide, blueSlots, redSlots, blueCustomRoles, redCustomRoles, blueRoleOrder, redRoleOrder]);
+  }, [season, league, patch, firstSide, blueSlots, redSlots, blueCustomRoles, redCustomRoles, blueRoleOrder, redRoleOrder, fearlessSet]);
 
   useEffect(() => {
     runEvaluation();
@@ -709,6 +856,60 @@ export const DraftArena: React.FC<DraftArenaProps> = ({
     handleLockChampion(champName);
   };
 
+  const placeChampion = (
+    name: string,
+    side: 'Blue' | 'Red',
+    action: 'ban' | 'pick',
+    n: number
+  ) => {
+    if (fearlessSet.has(name)) return;
+    pushHistory();
+
+    const nextBlue: DraftSlotSelection = { ...blueSlots };
+    const nextRed: DraftSlotSelection = { ...redSlots };
+    for (const key of Object.keys(nextBlue)) {
+      if (nextBlue[key] === name) nextBlue[key] = null;
+    }
+    for (const key of Object.keys(nextRed)) {
+      if (nextRed[key] === name) nextRed[key] = null;
+    }
+
+    const slotKey = `${action}${n}`;
+    if (side === 'Blue') {
+      nextBlue[slotKey] = name;
+      if (action === 'pick') {
+        const bluePicks = [1, 2, 3, 4, 5].map((i) => nextBlue[`pick${i}`]).filter(Boolean) as string[];
+        if (bluePicks.length === 5) {
+          const sorted = assignOptimalRoles(bluePicks, champMap);
+          sorted.forEach((c, idx) => {
+            nextBlue[`pick${idx + 1}`] = c;
+          });
+          setBlueRoleOrder([...STANDARD_ROLES]);
+          setBlueCustomRoles(false);
+        }
+      }
+    } else {
+      nextRed[slotKey] = name;
+      if (action === 'pick') {
+        const redPicks = [1, 2, 3, 4, 5].map((i) => nextRed[`pick${i}`]).filter(Boolean) as string[];
+        if (redPicks.length === 5) {
+          const sorted = assignOptimalRoles(redPicks, champMap);
+          sorted.forEach((c, idx) => {
+            nextRed[`pick${idx + 1}`] = c;
+          });
+          setRedRoleOrder([...STANDARD_ROLES]);
+          setRedCustomRoles(false);
+        }
+      }
+    }
+
+    setBlueSlots(nextBlue);
+    setRedSlots(nextRed);
+    setStagedChamp(null);
+    setActiveSlotTarget(null);
+    lastLockedTurnRef.current = '';
+  };
+
   const handleClearSlot = (side: 'Blue' | 'Red', action: 'ban' | 'pick', n: number) => {
     pushHistory();
     const slotKey = `${action}${n}`;
@@ -721,29 +922,46 @@ export const DraftArena: React.FC<DraftArenaProps> = ({
     setActiveSlotTarget({ side, action, n });
   };
 
-  const handleSelectPreset = (gameId: string) => {
-    pushHistory();
-    setSelectedPresetId(gameId);
-    const p = presets.find((item) => item.game_id === gameId);
-    if (!p) {
+  const handleSelectPreset = async (gameId: string) => {
+    const reqId = ++presetReqIdRef.current;
+    if (!gameId) {
+      pushHistory();
+      setSelectedPresetId('');
       setActivePreset(null);
       return;
     }
-    setActivePreset(p);
-    setFirstSide(p.first_side);
-    setBlueSlots({ ...p.blue });
-    setRedSlots({ ...p.red });
-    setBlueRoleOrder([...STANDARD_ROLES]);
-    setRedRoleOrder([...STANDARD_ROLES]);
-    setBlueCustomRoles(false);
-    setRedCustomRoles(false);
-    setActiveSlotTarget(null);
-    setStagedChamp(null);
-    lastLockedTurnRef.current = '';
+    try {
+      const p = await fetchDraftPresetDetail(gameId);
+      if (reqId !== presetReqIdRef.current) return;
+      pushHistory();
+      setSelectedPresetId(gameId);
+      setActivePreset(p);
+      setFirstSide(p.first_side);
+      setBlueSlots({ ...p.blue });
+      setRedSlots({ ...p.red });
+      setBlueRoleOrder([...STANDARD_ROLES]);
+      setRedRoleOrder([...STANDARD_ROLES]);
+      setBlueCustomRoles(false);
+      setRedCustomRoles(false);
+      setActiveSlotTarget(null);
+      setStagedChamp(null);
+      lastLockedTurnRef.current = '';
+      const locks = p.fearless_locked ?? [];
+      const lockGameMap: Record<string, number> = {};
+      locks.forEach((champName, idx) => {
+        lockGameMap[champName] = Math.floor(idx / 10) + 1;
+      });
+      setFearlessLocked(locks);
+      setFearlessLockGames(lockGameMap);
+      setFearlessLockSides(p.fearless_locked_sides ?? {});
+      setSeriesGame(locks.length ? p.game_number ?? 1 : 1);
+      if (locks.length) setFearlessOn(true);
+    } catch (err) {
+      console.error('Failed to load draft preset detail:', err);
+    }
   };
 
-  const handleResetDraft = () => {
-    pushHistory();
+  const clearBoard = () => {
     setBlueSlots({
       ban1: null,
       ban2: null,
@@ -776,8 +994,97 @@ export const DraftArena: React.FC<DraftArenaProps> = ({
     setActivePreset(null);
     setActiveSlotTarget(null);
     setStagedChamp(null);
-    lockedSetRef.current.clear();
+    lockedSetRef.current = new Set(fearlessSet);
     lastLockedTurnRef.current = '';
+  };
+
+  const handleResetDraft = () => {
+    pushHistory();
+    setFearlessLocked([]);
+    setFearlessLockGames({});
+    setFearlessLockSides({});
+    setSeriesGame(1);
+    clearBoard();
+    lockedSetRef.current = new Set();
+  };
+
+  const handleNextGame = () => {
+    if (!evalResult?.is_complete || seriesGame >= 5) return;
+    pushHistory();
+    const blueGamePicks = [1, 2, 3, 4, 5]
+      .map((i) => blueSlots[`pick${i}`])
+      .filter((c): c is string => Boolean(c));
+    const redGamePicks = [1, 2, 3, 4, 5]
+      .map((i) => redSlots[`pick${i}`])
+      .filter((c): c is string => Boolean(c));
+    const gamePicks = [...blueGamePicks, ...redGamePicks];
+    setFearlessLocked((prev) => {
+      const existing = new Set(prev);
+      const next = [...prev];
+      for (const c of gamePicks) {
+        if (!existing.has(c)) {
+          existing.add(c);
+          next.push(c);
+        }
+      }
+      return next;
+    });
+    setFearlessLockGames((prev) => {
+      const next = { ...prev };
+      for (const c of gamePicks) {
+        if (next[c] === undefined) {
+          next[c] = seriesGame;
+        }
+      }
+      return next;
+    });
+    setFearlessLockSides((prev) => {
+      const next = { ...prev };
+      for (const c of blueGamePicks) {
+        if (next[c] === undefined) next[c] = 'Blue';
+      }
+      for (const c of redGamePicks) {
+        if (next[c] === undefined) next[c] = 'Red';
+      }
+      return next;
+    });
+    setSeriesGame((g) => Math.min(5, g + 1));
+    clearBoard();
+  };
+
+  const handleAddManualLock = (rawName: string) => {
+    const trimmed = rawName.trim();
+    if (!trimmed) return;
+    const matched = champions.find(
+      (c) => c.name.toLowerCase() === trimmed.toLowerCase()
+    );
+    if (!matched) return;
+    if (boardChamps.has(matched.name) || fearlessLocked.includes(matched.name)) {
+      setManualLockInput('');
+      return;
+    }
+    pushHistory();
+    setFearlessLocked((prev) => [...prev, matched.name]);
+    setFearlessLockGames((prev) => ({
+      ...prev,
+      [matched.name]: Math.max(1, seriesGame - 1),
+    }));
+    setManualLockInput('');
+  };
+
+  const handleRemoveManualLock = (champName: string) => {
+    pushHistory();
+    setFearlessLocked((prev) => prev.filter((c) => c !== champName));
+    setFearlessLockGames((prev) => {
+      const next = { ...prev };
+      delete next[champName];
+      return next;
+    });
+    setFearlessLockSides((prev) => {
+      const next = { ...prev };
+      delete next[champName];
+      return next;
+    });
   };
 
   // Role Lineup Swapping (Drag-and-Drop or Click-to-Swap)
@@ -851,31 +1158,6 @@ export const DraftArena: React.FC<DraftArenaProps> = ({
     return list;
   }, [champions, searchQuery, selectedRoleFilter, takenChamps, recMap]);
 
-  // Filter presets by tournament category and search query
-  const filteredPresets = useMemo(() => {
-    const q = presetSearchQuery.toLowerCase().trim();
-    return presets.filter((p) => {
-      if (selectedTournamentCat !== 'ALL') {
-        const cat = (p.tournament_category || '').toUpperCase();
-        if (selectedTournamentCat === 'REGIONAL') {
-          if (['WORLDS', 'MSI', 'FIRST STAND', 'EWC', 'LCK', 'LPL', 'LEC', 'LCS'].includes(cat)) {
-            return false;
-          }
-        } else if (cat !== selectedTournamentCat) {
-          return false;
-        }
-      }
-      if (q) {
-        const matchLabel = p.label.toLowerCase().includes(q);
-        const matchBlue = p.blue_team.toLowerCase().includes(q);
-        const matchRed = p.red_team.toLowerCase().includes(q);
-        const matchPatch = p.patch.toLowerCase().includes(q);
-        if (!matchLabel && !matchBlue && !matchRed && !matchPatch) return false;
-      }
-      return true;
-    });
-  }, [presets, selectedTournamentCat, presetSearchQuery]);
-
 
   const blueWinProb = evalResult?.win_probability?.blue_win_prob ?? 50;
   const redWinProb = evalResult?.win_probability?.red_win_prob ?? 50;
@@ -933,10 +1215,18 @@ export const DraftArena: React.FC<DraftArenaProps> = ({
             type="button"
             className="drawer-close-btn"
             onClick={handleResetDraft}
-            title="Clear all picks, bans, and team presets"
+            title="Clear all picks, bans, presets, and Fearless series locks"
           >
             <RotateCcw size={13} style={{ verticalAlign: 'middle', marginRight: '4px' }} />
             RESET
+          </button>
+          <button
+            type="button"
+            className={`drawer-close-btn ${fearlessOn ? 'fearless-btn-active' : ''}`}
+            onClick={() => setFearlessOn((v) => !v)}
+            title="Toggle Fearless draft series mode"
+          >
+            FEARLESS: {fearlessOn ? 'ON' : 'OFF'}
           </button>
         </div>
       </div>
@@ -991,30 +1281,205 @@ export const DraftArena: React.FC<DraftArenaProps> = ({
               />
             </div>
 
-            <select
-              className="preset-select"
-              value={selectedPresetId}
-              onChange={(e) => handleSelectPreset(e.target.value)}
-              style={{ flex: '2', minWidth: 0 }}
-            >
-              <option value="">
-                -- Load Pro Match Draft Preset ({filteredPresets.length} Matches Available) --
-              </option>
-              {filteredPresets.map((preset) => (
-                <option key={preset.game_id} value={preset.game_id}>
-                  {preset.label}
-                </option>
-              ))}
-            </select>
+            <div className="preset-dropdown" ref={presetDropdownRef}>
+              <button
+                type="button"
+                className="preset-dropdown-trigger"
+                aria-expanded={isPresetMenuOpen}
+                onClick={() => setIsPresetMenuOpen((prev) => !prev)}
+              >
+                <span className="preset-dropdown-trigger-label">
+                  {activePreset && activePreset.game_id === selectedPresetId
+                    ? activePreset.label
+                    : `-- Load Pro Match Draft Preset (${totalPresetsCount.toLocaleString()} Matches Available) --`}
+                </span>
+                <span className="preset-dropdown-meta">
+                  <span className="preset-count-pill">
+                    {presets.length.toLocaleString()} / {totalPresetsCount.toLocaleString()}
+                  </span>
+                  <ChevronDown size={14} style={{ color: 'var(--color-muted)' }} />
+                </span>
+              </button>
+
+              {isPresetMenuOpen && (
+                <div className="preset-dropdown-menu" onScroll={handlePresetMenuScroll}>
+                  {presets.length === 0 ? (
+                    <div style={{ padding: '14px 12px', fontSize: '0.8rem', color: 'var(--color-muted)', textAlign: 'center' }}>
+                      No matches found for this filter.
+                    </div>
+                  ) : (
+                    <>
+                      {presets.map((preset) => (
+                        <button
+                          key={preset.game_id}
+                          type="button"
+                          className={`preset-dropdown-option ${selectedPresetId === preset.game_id ? 'active' : ''}`}
+                          onClick={() => {
+                            setIsPresetMenuOpen(false);
+                            handleSelectPreset(preset.game_id);
+                          }}
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                      <div className="preset-dropdown-footer">
+                        {isLoadingMorePresets
+                          ? 'LOADING NEXT 100 MATCHES...'
+                          : presets.length < totalPresetsCount
+                          ? `SHOWING ${presets.length.toLocaleString()} OF ${totalPresetsCount.toLocaleString()} MATCHES — SCROLL DOWN TO LOAD MORE`
+                          : `ALL ${totalPresetsCount.toLocaleString()} MATCHES LOADED`}
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>
+
+      {/* Fearless Series Strip */}
+      {fearlessOn && (
+        <div className="fearless-strip">
+          <div className="fearless-strip-top">
+            <span className="fearless-status">
+              GAME {seriesGame} · {fearlessLocked.length} LOCKED
+            </span>
+            <div className="fearless-actions">
+              <div className="fearless-manual-add">
+                <input
+                  type="text"
+                  list="fearless-champ-list"
+                  className="fearless-input"
+                  placeholder="Add locked champion..."
+                  value={manualLockInput}
+                  onChange={(e) => setManualLockInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddManualLock(manualLockInput);
+                    }
+                  }}
+                />
+                <datalist id="fearless-champ-list">
+                  {champions.map((c) => (
+                    <option key={c.name} value={c.name} />
+                  ))}
+                </datalist>
+                <button
+                  type="button"
+                  className="subtab-btn"
+                  onClick={() => handleAddManualLock(manualLockInput)}
+                >
+                  ADD
+                </button>
+              </div>
+              <button
+                type="button"
+                className="drawer-close-btn fearless-next-btn"
+                onClick={handleNextGame}
+                disabled={!evalResult?.is_complete || seriesGame >= 5}
+                title={
+                  seriesGame >= 5
+                    ? 'Maximum 5 games in a series'
+                    : !evalResult?.is_complete
+                    ? 'Complete all 20 draft steps to advance to next game'
+                    : 'Lock picks and advance to next game'
+                }
+              >
+                NEXT GAME
+              </button>
+            </div>
+          </div>
+
+          {(fearlessLocked.length > 0 || dragChamp) && (
+            <div
+              className={`fearless-chips ${fearlessDropHover && dragChamp ? 'drop-hover' : ''}`}
+              onDragOver={(e) => {
+                if (dragChamp || e.dataTransfer.types.includes('application/x-lol-champ')) {
+                  e.preventDefault();
+                  setFearlessDropHover(true);
+                }
+              }}
+              onDragLeave={() => setFearlessDropHover(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setFearlessDropHover(false);
+                const dropped = e.dataTransfer.getData('application/x-lol-champ') || dragChamp;
+                if (dropped) {
+                  handleAddManualLock(dropped);
+                }
+                setDragChamp(null);
+              }}
+            >
+              {fearlessLocked.length === 0 ? (
+                <span className="fearless-drop-placeholder">Drop to lock</span>
+              ) : (
+                fearlessGroups.map(([gameNum, champs]) => (
+                  <div key={gameNum} className="fearless-game-row">
+                    <span className="fearless-game-badge">GAME {gameNum}</span>
+                    <div className="fearless-game-icons">
+                      {champs.map((champName) => {
+                        const iconUrl = champMap.get(champName)?.icon_url;
+                        const side = fearlessLockSides[champName];
+                        const sideClass = side === 'Blue' ? 'fearless-chip-blue' : side === 'Red' ? 'fearless-chip-red' : '';
+                        const titleText = side ? `${champName} (${side} · Game ${gameNum})` : `${champName} (Game ${gameNum})`;
+                        return (
+                          <span key={champName} className={`fearless-chip ${sideClass}`} title={titleText}>
+                            {iconUrl ? (
+                              <span className="fearless-chip-portrait">
+                                <img
+                                  src={iconUrl}
+                                  alt={champName}
+                                  className="fearless-chip-icon"
+                                  draggable={false}
+                                />
+                                <span className="fearless-chip-strike" />
+                              </span>
+                            ) : (
+                              <span className="fearless-chip-fallback">{champName}</span>
+                            )}
+                            <button
+                              type="button"
+                              className="fearless-chip-remove"
+                              onClick={() => handleRemoveManualLock(champName)}
+                              aria-label={`Remove ${champName}`}
+                              title={`Unlock ${champName}`}
+                            >
+                              ×
+                            </button>
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Active Preset Match Context Banner */}
       {activePreset && (
         <div className="preset-banner">
           <div className="preset-banner-info">
-            <span className="preset-badge">{activePreset.league} PATCH {activePreset.patch}</span>
+            <span className="preset-badge">
+              {activePreset.league} PATCH {activePreset.patch}
+              {activePreset.stage
+                ? ` · ${activePreset.stage.toUpperCase()}`
+                : activePreset.split
+                ? ` · ${activePreset.split.toUpperCase()}${
+                    activePreset.playoffs &&
+                    !activePreset.split.toLowerCase().includes('playoff') &&
+                    !activePreset.split.toLowerCase().includes('final')
+                      ? ' PLAYOFFS'
+                      : ''
+                  }`
+                : activePreset.playoffs
+                ? ' · PLAYOFFS'
+                : ''}
+            </span>
             <span className="preset-match-title">
               {activePreset.blue_team} (Blue) vs {activePreset.red_team} (Red) — Game {activePreset.game_number || 1}
             </span>
@@ -1039,13 +1504,16 @@ export const DraftArena: React.FC<DraftArenaProps> = ({
           selectedSwapSlot={selectedSwapSlot}
           draggedSlot={draggedSlot}
           dragOverSlot={dragOverSlot}
+          dragChamp={dragChamp}
           setDraggedSlot={setDraggedSlot}
           setDragOverSlot={setDragOverSlot}
+          setDragChamp={setDragChamp}
           onSelectSlotTarget={setActiveSlotTarget}
           onClearSlot={handleClearSlot}
           onSlotClickSwap={handleSlotClickSwap}
           onAutoSortRoles={autoSortRoles}
           onSwapRoles={swapRoles}
+          onPlaceChampion={placeChampion}
         />
 
         {/* ── Center Column: Turn Command Banner, Snake & Highlighted Champion Pool ── */}
@@ -1149,6 +1617,8 @@ export const DraftArena: React.FC<DraftArenaProps> = ({
 
             <div className="champ-icon-tiles">
               {filteredChampions.map((c) => {
+                const isFearlessLocked = fearlessSet.has(c.name);
+                const isOnBoard = boardChamps.has(c.name);
                 const isTaken = takenChamps.has(c.name);
                 const rec = !isTaken ? recMap.get(c.name) : null;
                 const isStaged = stagedChamp === c.name;
@@ -1156,11 +1626,24 @@ export const DraftArena: React.FC<DraftArenaProps> = ({
                 return (
                   <div
                     key={c.name}
-                    className={`cs-tile ${rec?.tier ? `rec-${rec.tier}` : ''} ${isTaken ? 'taken' : ''} ${isStaged ? 'selected' : ''}`}
+                    className={`cs-tile ${rec?.tier ? `rec-${rec.tier}` : ''} ${isOnBoard ? 'taken' : ''} ${isFearlessLocked ? 'locked' : ''} ${isStaged ? 'selected' : ''}`}
+                    draggable={!isTaken}
+                    onDragStart={(e) => {
+                      if (isTaken) {
+                        e.preventDefault();
+                        return;
+                      }
+                      e.dataTransfer.setData('application/x-lol-champ', c.name);
+                      e.dataTransfer.effectAllowed = 'move';
+                      setDragChamp(c.name);
+                    }}
+                    onDragEnd={() => setDragChamp(null)}
                     onClick={() => handleTileClick(c.name)}
                     onDoubleClick={() => handleTileDoubleClick(c.name)}
                     title={
-                      isTaken
+                      isFearlessLocked
+                        ? `${c.name} (Locked in Game ${fearlessLockGames[c.name] ?? 1})`
+                        : isTaken
                         ? `${c.name} (Unavailable)`
                         : rec
                         ? `${c.name} — ${rec.badge}: ${rec.reason}`
@@ -1174,8 +1657,8 @@ export const DraftArena: React.FC<DraftArenaProps> = ({
                     )}
 
                     <div className="cs-avatar-wrap">
-                      <img src={c.icon_url} alt={c.name} className="cs-avatar" loading="lazy" referrerPolicy="no-referrer" />
-                      {isTaken && <div className="cs-strike" />}
+                      <img src={c.icon_url} alt={c.name} className="cs-avatar" draggable={false} loading="lazy" referrerPolicy="no-referrer" />
+                      {isOnBoard && <div className="cs-strike" />}
                     </div>
 
                     <span className="cs-name">{c.name}</span>
@@ -1236,13 +1719,16 @@ export const DraftArena: React.FC<DraftArenaProps> = ({
           selectedSwapSlot={selectedSwapSlot}
           draggedSlot={draggedSlot}
           dragOverSlot={dragOverSlot}
+          dragChamp={dragChamp}
           setDraggedSlot={setDraggedSlot}
           setDragOverSlot={setDragOverSlot}
+          setDragChamp={setDragChamp}
           onSelectSlotTarget={setActiveSlotTarget}
           onClearSlot={handleClearSlot}
           onSlotClickSwap={handleSlotClickSwap}
           onAutoSortRoles={autoSortRoles}
           onSwapRoles={swapRoles}
+          onPlaceChampion={placeChampion}
         />
       </div>
 
@@ -1307,12 +1793,11 @@ export const DraftArena: React.FC<DraftArenaProps> = ({
               </ul>
             </div>
           </div>
-        </div>
-      )}
 
-      {/* Interactive Visual Counter Web & Tactical Canvas */}
-      {evalResult?.relationships && (
-        <MatchupBoard relationships={evalResult.relationships} />
+          {evalResult.relationships && (
+            <MatchupBoard relationships={evalResult.relationships} />
+          )}
+        </div>
       )}
     </section>
   );

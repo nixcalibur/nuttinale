@@ -4,8 +4,11 @@ import type {
   ChampionDetailResponse,
   DraftEvaluateRequest,
   DraftEvaluateResponse,
+  DraftPresetItem,
   DraftPresetsResponse,
   ChampionScoutResponse,
+  TeamListResponse,
+  TeamScoutResponse,
   LeaderboardResponse,
 } from '../types';
 
@@ -77,6 +80,33 @@ export async function fetchScout(
   return handleResponse<ChampionScoutResponse>(res);
 }
 
+export async function fetchScoutTeams(
+  season: number,
+  league = 'ALL'
+): Promise<TeamListResponse> {
+  const params = new URLSearchParams({
+    season: season.toString(),
+    league,
+  });
+  const res = await fetch(`${API_BASE}/scout/teams/list?${params.toString()}`);
+  return handleResponse<TeamListResponse>(res);
+}
+
+export async function fetchTeamScout(
+  team: string,
+  season: number,
+  league = 'ALL'
+): Promise<TeamScoutResponse> {
+  const params = new URLSearchParams({
+    season: season.toString(),
+    league,
+  });
+  const res = await fetch(
+    `${API_BASE}/scout/team/${encodeURIComponent(team)}?${params.toString()}`
+  );
+  return handleResponse<TeamScoutResponse>(res);
+}
+
 export async function fetchLeaderboard(
   season: number,
   patch: string,
@@ -92,10 +122,29 @@ export async function fetchLeaderboard(
 }
 
 export async function fetchDraftPresets(
-  season: number
+  season: number,
+  category = 'ALL',
+  q = '',
+  offset = 0,
+  limit = 100
 ): Promise<DraftPresetsResponse> {
-  const params = new URLSearchParams({ season: season.toString() });
+  const params = new URLSearchParams({
+    season: season.toString(),
+    category,
+    offset: offset.toString(),
+    limit: limit.toString(),
+  });
+  if (q.trim()) {
+    params.set('q', q.trim());
+  }
   const res = await fetch(`${API_BASE}/draft/presets?${params.toString()}`);
   return handleResponse<DraftPresetsResponse>(res);
+}
+
+export async function fetchDraftPresetDetail(
+  gameId: string
+): Promise<DraftPresetItem> {
+  const res = await fetch(`${API_BASE}/draft/presets/${encodeURIComponent(gameId)}`);
+  return handleResponse<DraftPresetItem>(res);
 }
 

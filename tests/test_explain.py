@@ -3,7 +3,12 @@ import unittest
 
 import pandas as pd
 
-from core.explainer import draft_recommendation_reasons, explain_priority
+from core.explainer import (
+    ChampionExplainer,
+    draft_recommendation_reasons,
+    explain_priority,
+    select_patch_notes,
+)
 
 
 class ExplainPriorityTests(unittest.TestCase):
@@ -229,6 +234,73 @@ class DraftRecommendationReasonsTests(unittest.TestCase):
         )
         self.assertTrue(any("Lane bully" in r for r in reasons))
         self.assertTrue(any("Buff on 15.18" in r for r in reasons))
+
+
+class SelectPatchNotesTests(unittest.TestCase):
+    def test_unsorted_frame_early_patch_and_garbled_duplicate_yields_later_clean_only(self):
+        # Unsorted frame: first rows are an early patch and a garbled duplicate
+        changes = pd.DataFrame([
+            {
+                "patch": "15.10",
+                "champion": "Aatrox",
+                "category": "buff",
+                "detail": "Base health increased to 650 from 600.",
+            },
+            {
+                "patch": "15.18",
+                "champion": "Aatrox",
+                "category": "buff",
+                "detail": "AP ratio reduced to .",  # garbled spaced empty form
+            },
+            {
+                "patch": "15.18",
+                "champion": "Aatrox",
+                "category": "buff",
+                "detail": "Q damage increased to 50 from 40.",  # clean later line
+            },
+            {
+                "patch": "15.18",
+                "champion": "Aatrox",
+                "category": "buff",
+                "detail": "Q damage increased to 50 from 40.",  # duplicate of clean line
+            },
+            {
+                "patch": "15.18",
+                "champion": "Aatrox",
+                "category": "change",
+                "detail": "Stats",  # header noise
+            },
+            {
+                "patch": "15.20",
+                "champion": "Aatrox",
+                "category": "buff",
+                "detail": "W damage increased to 100 from 80.",  # future patch when querying 15.18
+            },
+        ])
+
+        # Querying for patch 15.18:
+        # - 15.20 is dropped (future relative to 15.18)
+        # - 15.10 is not selected (15.18 is the latest on or before 15.18)
+        # - "AP ratio reduced to ." is dropped by heuristic
+        # - "Stats" is dropped by heuristic
+        # - duplicate is deduplicated
+        notes = select_patch_notes("Aatrox", "15.18", changes, limit=4)
+        self.assertEqual(len(notes), 1)
+        self.assertEqual(notes[0]["patch"], "15.18")
+        self.assertEqual(notes[0]["category"], "buff")
+        self.assertEqual(notes[0]["detail"], "Q damage increased to 50 from 40.")
+
+        # Also verify explain_priority bullets use only the clean line
+        stats = pd.DataFrame([{
+            "champion": "Aatrox", "patch": "15.18", "league": "LCK",
+            "presence": 0.8, "pick_rate": 0.4, "ban_rate": 0.4, "winrate": 0.5,
+        }])
+        bullets = explain_priority("Aatrox", "15.18", "LCK", stats, None, changes)
+        note_bullets = [b for b in bullets if "Q damage" in b or "increased to" in b]
+        self.assertEqual(len(note_bullets), 1)
+        self.assertIn("Buff on 15.18: Q damage increased to 50 from 40.", note_bullets[0])
+        self.assertFalse(any("15.10" in b for b in bullets))
+        self.assertFalse(any("AP ratio" in b for b in bullets))
 
 
 if __name__ == "__main__":

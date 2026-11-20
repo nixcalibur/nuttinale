@@ -15,7 +15,10 @@ from api.schemas import (
     DraftEvaluateResponse,
     ChampionScoutResponse,
     LeaderboardResponse,
+    DraftPresetItem,
     DraftPresetsResponse,
+    TeamListResponse,
+    TeamScoutResponse,
 )
 
 
@@ -102,8 +105,39 @@ def evaluate_draft(req: DraftEvaluateRequest):
 @app.get("/api/v1/draft/presets", response_model=DraftPresetsResponse)
 def get_draft_presets(
     season: int = Query(16, description="Season number (e.g. 15 or 16)"),
+    category: str = Query("ALL", description="Tournament category filter"),
+    q: str = Query("", description="Search query for team, patch, or match"),
+    offset: int = Query(0, ge=0, description="Pagination offset"),
+    limit: int = Query(100, ge=1, le=500, description="Batch size"),
 ):
-    return app_state.get_draft_presets(season=season)
+    return app_state.get_draft_presets(
+        season=season, category=category, q=q, offset=offset, limit=limit
+    )
+
+
+@app.get("/api/v1/draft/presets/{game_id}", response_model=DraftPresetItem)
+def get_draft_preset_detail(game_id: str):
+    preset = app_state.get_draft_preset_detail(game_id)
+    if preset is None:
+        raise HTTPException(status_code=404, detail=f"Draft preset '{game_id}' not found")
+    return preset
+
+
+@app.get("/api/v1/scout/teams/list", response_model=TeamListResponse)
+def get_scout_teams(
+    season: int = Query(16, description="Season number"),
+    league: str = Query("ALL", description="League filter (ALL, LCK, LPL, LEC, LCS, WLDs, MSI, FST, EWC)"),
+):
+    return app_state.get_scout_teams(season=season, league=league)
+
+
+@app.get("/api/v1/scout/team/{team_name}", response_model=TeamScoutResponse)
+def get_scout_team_detail(
+    team_name: str,
+    season: int = Query(16, description="Season number"),
+    league: str = Query("ALL", description="League filter (ALL, LCK, LPL, LEC, LCS, WLDs, MSI, FST, EWC)"),
+):
+    return app_state.get_team_scout(team=team_name, season=season, league=league)
 
 
 @app.get("/api/v1/scout/{champion}", response_model=ChampionScoutResponse)

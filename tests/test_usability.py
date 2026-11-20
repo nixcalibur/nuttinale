@@ -20,6 +20,14 @@ class HeuristicTests(unittest.TestCase):
             heuristic_usable("Bug Fix: Now correctly consumes Blight stacks on targets it spreads to.")
         )
 
+    def test_spaced_empty_transitions_flagged_without_flagging_spreads_to(self):
+        self.assertFalse(heuristic_usable("AP ratio reduced to ."))
+        self.assertFalse(heuristic_usable("Base damage increased from ."))
+        self.assertTrue(heuristic_usable("Cooldown reduced to .5 from 1."))
+        self.assertTrue(
+            heuristic_usable("Bug Fix: Now correctly consumes Blight stacks on targets it spreads to.")
+        )
+
     def test_passes_complete_lines(self):
         self.assertTrue(heuristic_usable("Base armor increased to 26 from 22."))
 

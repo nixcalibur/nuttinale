@@ -21,7 +21,8 @@ KEEP_COLUMNS = [
 ]
 
 DRAFT_COLS = [
-    "gameid", "league", "patch", "side", "teamname", "firstPick",
+    "gameid", "league", "patch", "date", "split", "playoffs", "game",
+    "side", "teamname", "firstPick",
     "ban1", "ban2", "ban3", "ban4", "ban5",
     "pick1", "pick2", "pick3", "pick4", "pick5", "result",
 ]
@@ -174,12 +175,50 @@ class OracleElixirProcessor:
         )
         return merged_players, merged_bans, merged_drafts
 
+    GAMES_COLUMNS = [
+        "date", "league", "patch", "gameid", "side", "teamname",
+        "playername", "position", "champion", "opponent_team",
+        "result", "kills", "deaths", "assists",
+    ]
+
+    @classmethod
+    def build_games_table(cls, player_rows: pd.DataFrame) -> pd.DataFrame:
+        """Builds a slim per-player-game table with opponent_team for champion detail recent games."""
+        if player_rows.empty:
+            return pd.DataFrame(columns=cls.GAMES_COLUMNS)
+
+        df = player_rows.copy()
+        side_teams = (
+            df[["gameid", "side", "teamname"]]
+            .dropna(subset=["gameid", "side", "teamname"])
+            .drop_duplicates(subset=["gameid", "side"])
+        )
+        opp_lookup = side_teams.copy()
+        opp_lookup["side"] = opp_lookup["side"].map(
+            lambda s: "Red" if str(s).strip().lower() == "blue" else "Blue"
+        )
+        opp_lookup = opp_lookup.rename(columns={"teamname": "opponent_team"})
+
+        df = df.merge(opp_lookup, on=["gameid", "side"], how="left")
+        df["opponent_team"] = df["opponent_team"].fillna("")
+
+        if pd.api.types.is_datetime64_any_dtype(df["date"]):
+            df["date"] = df["date"].dt.strftime("%Y-%m-%d %H:%M:%S")
+        else:
+            df["date"] = df["date"].astype(str)
+
+        for col in ("result", "kills", "deaths", "assists"):
+            df[col] = pd.to_numeric(df[col], errors="coerce").fillna(0).astype(int)
+
+        return df[cls.GAMES_COLUMNS].sort_values("date", ascending=False).reset_index(drop=True)
+
 
 load_data = OracleElixirProcessor.load_data
 load_drafts = OracleElixirProcessor.load_drafts
 compute_champion_roles = OracleElixirProcessor.compute_champion_roles
 champion_pro_summary = OracleElixirProcessor.champion_pro_summary
 load_multiple_csvs = OracleElixirProcessor.load_multiple_csvs
+build_games_table = OracleElixirProcessor.build_games_table
 
 
 if __name__ == "__main__":
@@ -187,6 +226,7 @@ if __name__ == "__main__":
     parser.add_argument("--csv", nargs="+", required=True, help="Path(s) to Oracle's Elixir season CSV(s)")
     parser.add_argument("--out", default="pro_champion_stats.csv")
     parser.add_argument("--drafts-out", default="pro_drafts.csv")
+    parser.add_argument("--games-out", default="pro_games.csv")
     args = parser.parse_args()
 
     player_rows, bans, drafts = OracleElixirProcessor.load_multiple_csvs(args.csv)
@@ -198,3 +238,7 @@ if __name__ == "__main__":
 
     drafts.to_csv(args.drafts_out, index=False)
     print(f"Wrote {len(drafts)} draft rows to {args.drafts_out}")
+
+    games = build_games_table(player_rows)
+    games.to_csv(args.games_out, index=False)
+    print(f"Wrote {len(games)} game rows to {args.games_out}")

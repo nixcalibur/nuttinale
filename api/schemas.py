@@ -72,6 +72,26 @@ class TeammateSynergyItem(BaseModel):
     games: int
 
 
+class RecentGameItem(BaseModel):
+    date: str
+    league: str
+    patch: str
+    playername: str
+    teamname: str
+    opponent_team: str
+    result: int
+    kills: int
+    deaths: int
+    assists: int
+
+
+class PatchTrendItem(BaseModel):
+    patch: str
+    winrate: float
+    presence: float
+    games_played: int
+
+
 class ChampionDetailResponse(BaseModel):
     champion: str
     icon_url: str
@@ -84,6 +104,9 @@ class ChampionDetailResponse(BaseModel):
     synergy_profile: list[str]
     patch_notes: list[PatchNoteItem]
     counters: list[LaneCounterItem]
+    recent_games: list[RecentGameItem] = Field(default_factory=list)
+    top_synergies: list[TeammateSynergyItem] = Field(default_factory=list)
+    patch_trend: list[PatchTrendItem] = Field(default_factory=list)
 
 
 # ── Live Draft Assistant ─────────────────────────────────────────────────────
@@ -96,6 +119,7 @@ class DraftEvaluateRequest(BaseModel):
     red: dict[str, str | None] = Field(default_factory=dict)
     blue_role_order: list[str] | None = None
     red_role_order: list[str] | None = None
+    fearless_locked: list[str] = Field(default_factory=list)
 
 
 class DraftRecommendationItem(BaseModel):
@@ -127,6 +151,19 @@ class DraftEvaluateResponse(BaseModel):
     relationships: dict | None = None
 
 
+class DraftPresetSummary(BaseModel):
+    game_id: str
+    label: str
+    league: str
+    patch: str
+    split: str = ""
+    playoffs: bool = False
+    stage: str = ""
+    tournament_category: str = "REGIONAL"
+    blue_team: str
+    red_team: str
+
+
 class DraftPresetItem(BaseModel):
     game_id: str
     label: str
@@ -134,6 +171,9 @@ class DraftPresetItem(BaseModel):
     league: str
     tournament_category: str = "REGIONAL"
     patch: str
+    split: str = ""
+    playoffs: bool = False
+    stage: str = ""
     game_number: int = 1
     blue_team: str
     red_team: str
@@ -143,12 +183,15 @@ class DraftPresetItem(BaseModel):
     red: dict[str, str | None]
     blue_roles: list[str] = Field(default_factory=lambda: ["TOP", "JG", "MID", "ADC", "SUP"])
     red_roles: list[str] = Field(default_factory=lambda: ["TOP", "JG", "MID", "ADC", "SUP"])
+    fearless_locked: list[str] = Field(default_factory=list)
+    fearless_locked_sides: dict[str, str] = Field(default_factory=dict)
 
 
 class DraftPresetsResponse(BaseModel):
     season: int
+    total_count: int = 0
     leagues: list[str] = Field(default_factory=list)
-    presets: list[DraftPresetItem]
+    presets: list[DraftPresetSummary]
 
 
 # ── Scouting & Leaderboard ───────────────────────────────────────────────────
@@ -156,13 +199,6 @@ class RatingAxisItem(BaseModel):
     axis: str
     label: str
     score: int
-
-
-class PatchTrendItem(BaseModel):
-    patch: str
-    winrate: float
-    presence: float
-    games_played: int
 
 
 class ChampionScoutResponse(BaseModel):
@@ -176,6 +212,60 @@ class ChampionScoutResponse(BaseModel):
     top_synergies: list[TeammateSynergyItem]
     patch_notes: list[PatchNoteItem]
     patch_trend: list[PatchTrendItem]
+
+
+class TeamListResponse(BaseModel):
+    season: int
+    league: str
+    teams: list[str]
+
+
+class TeamBanStatItem(BaseModel):
+    champion: str
+    icon_url: str
+    count: int
+    rate: float
+
+
+class PlayerChampionPoolItem(BaseModel):
+    champion: str
+    icon_url: str
+    games: int
+    wins: int
+    losses: int
+    winrate: float
+    kda: float
+
+
+class PlayerScoutItem(BaseModel):
+    playername: str
+    position: str
+    games: int
+    wins: int
+    losses: int
+    winrate: float
+    kda: float
+    champion_pool: list[PlayerChampionPoolItem] = Field(default_factory=list)
+
+
+class TeamScoutResponse(BaseModel):
+    team: str
+    season: int
+    league: str
+    leagues_played: list[str]
+    total_games: int
+    wins: int
+    losses: int
+    winrate: float
+    blue_games: int
+    blue_wins: int
+    blue_winrate: float
+    red_games: int
+    red_wins: int
+    red_winrate: float
+    bans_against_team: list[TeamBanStatItem] = Field(default_factory=list)
+    priority_picks: list[TeamBanStatItem] = Field(default_factory=list)
+    players: list[PlayerScoutItem] = Field(default_factory=list)
 
 
 class LeaderboardRow(BaseModel):
